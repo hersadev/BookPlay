@@ -5,6 +5,7 @@
  * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
  */
 import type { Book, Library, Outcome, Review, Status } from '../types';
+import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
 
@@ -75,17 +76,23 @@ export function fold(s: string): string {
     .trim();
 }
 
-export function findDuplicate(lib: Library, title: string, author = '', exceptId?: string): Book | undefined {
+export function findDuplicate(lib: Library, title: string, author = '', exceptId?: string, isbn?: string | null): Book | undefined {
+  const others = lib.books.filter((b) => b.id !== exceptId);
+  // Mismo ISBN: es la misma edición, aunque el título esté escrito distinto.
+  const byIsbn = isbn ? others.find((b) => b.isbn === isbn) : undefined;
+  if (byIsbn) return byIsbn;
   const t = fold(title);
   const a = fold(author);
   if (!t) return undefined;
-  return lib.books.find((b) => b.id !== exceptId && fold(b.title) === t && (!a || !b.author || fold(b.author) === a));
+  return others.find((b) => fold(b.title) === t && (!a || !b.author || fold(b.author) === a));
 }
 
 export interface NewBook {
   title: string;
   author?: string;
   cover?: string | null;
+  isbn?: string | null;
+  pages?: number | null;
   /** Si ya lo había leído antes de meterlo en la app: entra como terminado y no se sortea. */
   alreadyRead?: boolean;
 }
@@ -99,6 +106,8 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     title,
     author: cleanText(input.author, MAX_TITLE),
     cover: cleanCover(input.cover),
+    isbn: normalizeIsbn(input.isbn),
+    pages: cleanPages(input.pages),
     status: input.alreadyRead ? 'terminado' : 'pendiente',
     addedAt: at,
     startedAt: null,
@@ -107,6 +116,10 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     notes: '',
   };
   return { library: { ...lib, books: [book, ...lib.books] }, book };
+}
+
+function cleanPages(p: unknown): number | null {
+  return typeof p === 'number' && Number.isInteger(p) && p > 0 && p < 100_000 ? p : null;
 }
 
 function cleanCover(c: unknown): string | null {
@@ -295,6 +308,8 @@ export function parseLibrary(data: unknown): Library {
       title,
       author: cleanText(r.author, MAX_TITLE),
       cover: cleanCover(r.cover),
+      isbn: normalizeIsbn(r.isbn),
+      pages: cleanPages(r.pages),
       status,
       addedAt: date(r.addedAt) ?? new Date().toISOString(),
       startedAt: date(r.startedAt),

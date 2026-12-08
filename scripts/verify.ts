@@ -24,6 +24,7 @@ import {
   updateBook,
   visibleBooks,
 } from '../src/engine/library';
+import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import type { Library } from '../src/types';
 
 let failures = 0;
@@ -129,6 +130,26 @@ const s = stats(lib);
 ok(s.total === lib.books.length && s.pendiente + s.leyendo + s.terminado + s.abandonado === s.total, 'las estadísticas cuadran');
 ok(visibleBooks(lib, 'todos', 'principito', 'titulo').length === 1, 'la búsqueda ignora mayúsculas');
 ok(visibleBooks(lib, 'terminado', '', 'puntuacion')[0].rating === 5, 'ordenar por puntuación');
+
+// --- ISBN ---
+ok(normalizeIsbn('978-84-08-17645-9') === '9788408176459', 'ISBN-13 con guiones');
+ok(normalizeIsbn('9788408176459') === '9788408176459', 'ISBN-13 sin guiones');
+ok(normalizeIsbn('9788408176458') === null, 'ISBN-13 con dígito de control mal');
+ok(normalizeIsbn('8408057936') === '9788408057932', 'ISBN-10 se pasa a 13');
+ok(normalizeIsbn('0-8044-2957-x') === '9780804429573', 'ISBN-10 con X minúscula');
+ok(isbn10to13('0306406152') === '9780306406157', 'conversión 10 → 13 conocida');
+ok(normalizeIsbn('8410000000001') === null, 'un EAN que no empieza por 978/979 no es ISBN');
+ok(normalizeIsbn(42) === null, 'tipos raros no son ISBN');
+ok(looksLikeIsbn('978 84 08 17645 9') && !looksLikeIsbn('1984') && !looksLikeIsbn('Fahrenheit 451'), 'reconoce cuándo han escrito un ISBN');
+ok(formatIsbn('9788408176459') === '978-8408176459', 'formato legible');
+
+let withIsbn = emptyLibrary('Ana');
+withIsbn = addBook(withIsbn, { title: 'La sombra del viento', isbn: '978-84-08-17645-9', pages: 600 }).library;
+ok(withIsbn.books[0].isbn === '9788408176459' && withIsbn.books[0].pages === 600, 'se guarda ISBN y páginas');
+ok(addBook(withIsbn, { title: 'X', isbn: '123', pages: -4 }).book.isbn === null, 'ISBN inválido se descarta');
+ok(addBook(withIsbn, { title: 'X', pages: 12.5 }).book.pages === null, 'páginas no enteras se descartan');
+ok(findDuplicate(withIsbn, 'Otro título cualquiera', '', undefined, '9788408176459') !== undefined, 'mismo ISBN es repetido aunque cambie el título');
+ok(parseLibrary({ owner: 'Ana', books: [{ title: 'Viejo' }] }).books[0].isbn === null, 'bibliotecas antiguas sin ISBN se cargan');
 
 // --- Importación ---
 throws(() => parseLibrary(null), 'rechaza null');

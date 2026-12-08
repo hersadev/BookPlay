@@ -31,7 +31,7 @@ import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './servic
 import type { Book, Library, Outcome } from './types';
 
 type Dialog =
-  | { kind: 'add' }
+  | { kind: 'add'; scan?: boolean; n?: number }
   | { kind: 'draw' }
   | { kind: 'detail'; id: string }
   | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
@@ -277,13 +277,16 @@ export function App() {
 
       {dialog?.kind === 'add' && (
         <AddBook
+          key={dialog.n ?? 0}
           library={library}
+          autoScan={dialog.scan}
           onClose={() => setDialog(null)}
-          onAdd={(input) => {
+          onAdd={(input, again) => {
             try {
               const { library: next, book } = addBook(library, input);
               setLibrary(next);
-              setDialog(null);
+              // Para meter muchos libros seguidos: se abre otra vez la cámara.
+              setDialog(again ? { kind: 'add', scan: true, n: (dialog.n ?? 0) + 1 } : null);
               notify(`«${book.title}» ya está en tu estantería 📚`);
             } catch (e) {
               notify(e instanceof LibraryError ? e.message : 'No se ha podido añadir.');

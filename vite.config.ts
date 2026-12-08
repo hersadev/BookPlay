@@ -12,8 +12,9 @@ function serviceWorker(): Plugin {
     name: 'bookplay-sw',
     apply: 'build',
     generateBundle(_options, bundle) {
-      // Solo woff2: todos los navegadores que instalan webs lo entienden.
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.woff'));
+      // Solo woff2 (todos los navegadores que instalan webs lo entienden). El WASM del escáner
+      // (casi 1 MB) no se precarga: el service worker lo guarda la primera vez que se usa.
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.woff') && !f.endsWith('.wasm'));
       const statics = [
         './',
         'index.html',

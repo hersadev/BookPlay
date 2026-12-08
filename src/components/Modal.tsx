@@ -16,7 +16,8 @@ export function Modal({ title, onClose, children, wide, locked }: Props) {
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>('[autofocus], input, textarea, button:not(.modal-x)');
+    // Solo se enfoca un campo si lo pide (data-autofocus): en el móvil, enfocar abre el teclado.
+    const first = box.current?.querySelector<HTMLElement>('[data-autofocus]');
     (first ?? box.current)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !locked) close.current();

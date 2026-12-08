@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BookPatch } from '../engine/library';
 import type { Book, Outcome } from '../types';
+import { formatIsbn } from '../engine/isbn';
 import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
 import { formatDate, readingFor, STATUS_LABEL } from './format';
@@ -44,6 +45,11 @@ export function BookDetail({ book, onSave, onRemove, onFinish, onMarkRead, onBac
             <span className={`pill pill--${book.status}`}>{STATUS_LABEL[book.status]}</span>
             <span className="muted">Añadido el {formatDate(book.addedAt)}</span>
           </p>
+          {(book.isbn || book.pages) && (
+            <p className="muted small">
+              {[book.isbn && `ISBN ${formatIsbn(book.isbn)}`, book.pages && `${book.pages} páginas`].filter(Boolean).join(' · ')}
+            </p>
+          )}
           {book.status === 'leyendo' && <p className="muted">{readingFor(book.startedAt)}</p>}
           {closed && (
             <p className="muted">

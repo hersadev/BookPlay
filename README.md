@@ -8,6 +8,10 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 ## Qué hace
 
 - **Tu biblioteca, con tu nombre.** La primera vez te pregunta cómo te llamas y monta «La biblioteca de…».
+- **Escanear el código de barras.** Con la cámara del móvil lees el ISBN de la contraportada y
+  se rellenan el título, el autor, las páginas y la portada de *tu* edición. «Añadir y escanear
+  otro» encadena libros para meter la estantería entera de una sentada. Si el código no se lee,
+  se puede escribir el ISBN (también vale escribirlo en el campo del título).
 - **Añadir libros con portada.** Busca en Open Library (con preferencia por ediciones en español) y,
   si hay cupo, en Google Books. Eliges la portada de tu edición o te inventa una pastel con el título.
   Puedes marcar los libros que ya habías leído para que no entren en el sorteo.
@@ -43,6 +47,8 @@ npm run dev      # http://localhost:5176
 
 - `src/engine/library.ts`: reglas de la biblioteca, sin React (sorteo, estados, validación de copias).
 - `src/services/covers.ts`: búsqueda de portadas.
+- `src/engine/isbn.ts`, `src/services/isbnLookup.ts` y `src/services/scanner.ts`: validación del
+  ISBN, datos de la edición y lector de códigos (BarcodeDetector nativo o zxing-wasm en Safari).
 - `src/services/storage.ts`: guardado local, exportar e importar.
 - `src/services/install.ts` y `src/sw-template.js`: instalación como app y modo sin conexión
   (el `sw.js` final lo genera `vite.config.ts` con la lista de ficheros del build).

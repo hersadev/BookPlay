@@ -10,6 +10,9 @@ export interface Book {
   author: string;
   /** URL de la portada; `null` si no hay y se pinta una de mentira. */
   cover: string | null;
+  /** ISBN-13 de la edición, si se escaneó o se escribió. */
+  isbn: string | null;
+  pages: number | null;
   status: Status;
   /** Fechas en ISO. */
   addedAt: string;
