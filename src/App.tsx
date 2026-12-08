@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AddBook } from './components/AddBook';
 import { BookDetail } from './components/BookDetail';
 import { DrawModal } from './components/DrawModal';
+import { InstallModal } from './components/InstallModal';
 import { plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import { ReviewModal } from './components/ReviewModal';
@@ -25,6 +26,7 @@ import {
   type Filter,
   type Sort,
 } from './engine/library';
+import { isMobile, persistStorage, useInstall } from './services/install';
 import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
 import type { Book, Library, Outcome } from './types';
 
@@ -33,7 +35,10 @@ type Dialog =
   | { kind: 'draw' }
   | { kind: 'detail'; id: string }
   | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
-  | { kind: 'rename' };
+  | { kind: 'rename' }
+  | { kind: 'install' };
+
+const BANNER_KEY = 'bookplay:install-banner-closed';
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'todos', label: 'Todos' },
@@ -52,6 +57,8 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const install = useInstall();
+  const [bannerClosed, setBannerClosed] = useState(() => localStorage.getItem(BANNER_KEY) === '1');
 
   useEffect(() => {
     if (library && !saveLibrary(library)) notify('No se ha podido guardar en este navegador. Exporta una copia por si acaso.');
@@ -79,6 +86,24 @@ export function App() {
       return false;
     }
   }
+
+  const closeBanner = () => {
+    setBannerClosed(true);
+    try {
+      localStorage.setItem(BANNER_KEY, '1');
+    } catch {
+      /* da igual si no se recuerda */
+    }
+  };
+
+  const startInstall = async () => {
+    if (install.way !== 'prompt') return setDialog({ kind: 'install' });
+    if (await install.prompt()) {
+      persistStorage();
+      setDialog(null);
+      notify('¡Instalada! Ya la tienes entre tus apps 📲');
+    }
+  };
 
   if (!library) return <Welcome onDone={(name) => setLibrary(emptyLibrary(name))} />;
   if (dialog?.kind === 'rename') {
@@ -120,7 +145,7 @@ export function App() {
     <div className="app">
       <header className="top">
         <div className="brand">
-          <span className="brand-logo" aria-hidden="true">📚</span>
+          <img className="brand-logo" src="icons/icon-192.png" alt="" width="52" height="52" />
           <div>
             <p className="brand-small">La biblioteca de</p>
             <h1 className="brand-name">{library.owner}</h1>
@@ -138,6 +163,11 @@ export function App() {
               <>
                 <div className="menu-veil" onClick={() => setMenu(false)} />
                 <div className="menu" role="menu">
+                  {install.way !== 'installed' && (
+                    <button type="button" role="menuitem" onClick={() => (setMenu(false), void startInstall())}>
+                      📲 Instalar como app
+                    </button>
+                  )}
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'rename' }))}>
                     ✏️ Cambiar mi nombre
                   </button>
@@ -154,6 +184,22 @@ export function App() {
           </div>
         </div>
       </header>
+
+      {install.way !== 'installed' && !bannerClosed && isMobile() && (
+        <div className="install-banner">
+          <img src="icons/icon-192.png" alt="" width="44" height="44" />
+          <p>
+            <strong>Instálala en tu móvil</strong>
+            <span>Se abre como una app y funciona sin conexión.</span>
+          </p>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => void startInstall()}>
+            Instalar
+          </button>
+          <button type="button" className="install-banner-x" onClick={closeBanner} aria-label="Cerrar aviso">
+            ×
+          </button>
+        </div>
+      )}
 
       <main className="content">
         <NowReading
@@ -291,6 +337,16 @@ export function App() {
                   );
             if (done) setDialog(null);
           }}
+        />
+      )}
+
+      {dialog?.kind === 'install' && (
+        <InstallModal
+          way={install.way}
+          hasBooks={library.books.length > 0}
+          onPrompt={() => void startInstall()}
+          onExport={() => (exportLibrary(library), notify('Copia descargada'))}
+          onClose={() => setDialog(null)}
         />
       )}
 

@@ -17,6 +17,9 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   marcarlo como **terminado** o **abandonado**.
 - **Puntuación y notas** (opcionales) al cerrar un libro, terminado o abandonado. Se pueden editar después.
 - Filtros (por leer, leyendo, leídos, abandonados), búsqueda y orden por título, autor o puntuación.
+- **Se instala como app** en el móvil (Android y iPhone) y en el ordenador, y funciona sin
+  conexión: guarda la app y las portadas que ya has visto. En el móvil sale un aviso para
+  instalarla; también está en el menú ⋯.
 - **Copia de seguridad.** Los datos se guardan en el navegador (`localStorage`). Desde el menú ⋯
   puedes exportarlos a un JSON e importarlos en otro dispositivo.
 
@@ -34,12 +37,15 @@ npm run dev      # http://localhost:5176
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
 | `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre e importación |
+| `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
 
 - `src/engine/library.ts`: reglas de la biblioteca, sin React (sorteo, estados, validación de copias).
 - `src/services/covers.ts`: búsqueda de portadas.
 - `src/services/storage.ts`: guardado local, exportar e importar.
+- `src/services/install.ts` y `src/sw-template.js`: instalación como app y modo sin conexión
+  (el `sw.js` final lo genera `vite.config.ts` con la lista de ficheros del build).
 - `src/components/`: pantallas y diálogos.
 - `scripts/verify.ts`: comprobaciones de las reglas.
 
@@ -47,3 +53,7 @@ npm run dev      # http://localhost:5176
 
 Cada push a `main` pasa los tipos y `verify`, construye y publica en GitHub Pages
 (`.github/workflows/deploy.yml`).
+
+> **iPhone:** la app instalada en la pantalla de inicio guarda sus datos aparte de Safari. Para
+> llevarte los libros, exporta una copia en Safari e impórtala dentro de la app (el diálogo de
+> instalación lo explica).
