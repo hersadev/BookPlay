@@ -4,7 +4,7 @@
  * La regla central: solo puede haber un libro «leyendo» a la vez, y solo se llega a ese
  * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
  */
-import type { Book, Library, Loan, Outcome, Review, Status, Wish } from '../types';
+import type { Book, Library, Loan, Outcome, Review, Series, Status, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -21,6 +21,7 @@ export const MAX_GOAL = 999;
 export const MAX_TAG = 30;
 export const MAX_TAGS = 12;
 export const MAX_SYNOPSIS = 3000;
+export const MAX_SERIES_NUMBER = 999;
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -174,6 +175,60 @@ export function withAnyTag(books: Book[], tags: Iterable<string>): Book[] {
 const knownTags = (lib: Library, exceptId?: string) =>
   allTags({ ...lib, books: lib.books.filter((b) => b.id !== exceptId) }).map((t) => t.tag);
 
+// ---------- Sagas ----------
+
+/** Tomo válido (de 0 a MAX_SERIES_NUMBER, con un decimal como mucho) o `null`. */
+export function cleanSeriesNumber(n: unknown): number | null {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > MAX_SERIES_NUMBER) return null;
+  return Math.round(n * 10) / 10;
+}
+
+/**
+ * Limpia la saga de un libro. Sin nombre no hay saga; el nombre se escribe como ya
+ * estuviera en la estantería («el señor de los anillos» se guarda como «El Señor de los Anillos»).
+ */
+export function cleanSeries(s: unknown, known: string[] = []): Series | null {
+  if (!s || typeof s !== 'object') return null;
+  const r = s as Record<string, unknown>;
+  const name = cleanText(r.name, MAX_TITLE);
+  if (!fold(name)) return null;
+  const canonical = known.find((k) => fold(k) === fold(name));
+  return { name: canonical ?? name, number: cleanSeriesNumber(r.number) };
+}
+
+/** Nombres de las sagas que hay en la estantería, en orden alfabético. */
+export function allSeries(lib: Library, exceptId?: string): string[] {
+  const byKey = new Map<string, string>();
+  for (const b of lib.books) {
+    if (b.series && b.id !== exceptId && !byKey.has(fold(b.series.name))) byKey.set(fold(b.series.name), b.series.name);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+
+/** Mismo nombre de saga, sin fijarse en tildes ni mayúsculas. */
+export function sameSeries(a: Book, b: Book): boolean {
+  return Boolean(a.series && b.series && fold(a.series.name) === fold(b.series.name));
+}
+
+/**
+ * El tomo anterior de la saga que todavía no has leído (el primero de ellos), si lo tienes.
+ * Mientras exista, este libro no entra en el sorteo. Un tomo abandonado cuenta como pasado.
+ */
+export function waitingFor(lib: Library, book: Book): Book | undefined {
+  const n = book.series?.number;
+  if (n === null || n === undefined) return undefined;
+  return lib.books
+    .filter(
+      (b) =>
+        b.id !== book.id &&
+        sameSeries(b, book) &&
+        b.series!.number !== null &&
+        b.series!.number < n &&
+        (b.status === 'pendiente' || b.status === 'leyendo'),
+    )
+    .sort((a, b) => a.series!.number! - b.series!.number!)[0];
+}
+
 export interface NewBook {
   title: string;
   author?: string;
@@ -185,6 +240,7 @@ export interface NewBook {
   /** Si ya lo había leído antes de meterlo en la app: entra como terminado y no se sortea. */
   alreadyRead?: boolean;
   tags?: string[];
+  series?: { name: string; number: number | null } | null;
 }
 
 /**
@@ -214,6 +270,7 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     quotes: [],
     tags: cleanTags(input.tags, knownTags(lib)),
     loan: null,
+    series: cleanSeries(input.series, allSeries(lib)),
   };
   const fulfilled = findWish(lib, book.title, book.author, undefined, book.isbn);
   const wishes = fulfilled ? lib.wishes.filter((w) => w.id !== fulfilled.id) : lib.wishes;
@@ -280,6 +337,7 @@ export interface BookPatch {
   rating?: number | null;
   notes?: string;
   tags?: string[];
+  series?: { name: string; number: number | null } | null;
 }
 
 /** Cambia datos del libro. El estado no se toca aquí: tiene sus propias reglas. */
@@ -301,6 +359,7 @@ export function updateBook(lib: Library, id: string, patch: BookPatch): Library 
   if (patch.currentPage !== undefined) next.currentPage = patch.currentPage;
   next.currentPage = cleanCurrentPage(next.currentPage, next.pages);
   if (patch.tags !== undefined) next.tags = cleanTags(patch.tags, knownTags(lib, id));
+  if (patch.series !== undefined) next.series = cleanSeries(patch.series, allSeries(lib, id));
   return replace(lib, next);
 }
 
@@ -367,20 +426,70 @@ export function currentBook(lib: Library): Book | undefined {
   return lib.books.find((b) => b.status === 'leyendo');
 }
 
-/** Libros que pueden salir en el sorteo: los que están por leer y en casa (no prestados). */
+/**
+ * Libros que pueden salir en el sorteo: los que están por leer y en casa (no prestados),
+ * sin saltarse tomos de una saga.
+ */
 export function drawCandidates(lib: Library): Book[] {
-  return lib.books.filter((b) => b.status === 'pendiente' && !b.loan);
+  return lib.books.filter((b) => b.status === 'pendiente' && !b.loan && !waitingFor(lib, b));
+}
+
+/** Por leer y en casa, pero esperando a que leas un tomo anterior de su saga. */
+export function waitingInSeries(lib: Library): Book[] {
+  return lib.books.filter((b) => b.status === 'pendiente' && !b.loan && waitingFor(lib, b));
+}
+
+// ---------- Largo del libro ----------
+
+export type Length = 'corto' | 'medio' | 'largo';
+
+/** Páginas de cada largo, con los dos extremos dentro. */
+export const LENGTHS: Record<Length, { min: number; max: number }> = {
+  corto: { min: 1, max: 249 },
+  medio: { min: 250, max: 450 },
+  largo: { min: 451, max: MAX_PAGES },
+};
+
+/** Libros de ese largo; sin largo elegido, todos. Los que no tienen páginas solo entran sin filtro. */
+export function withLength(books: Book[], length: Length | null): Book[] {
+  if (!length) return books;
+  const { min, max } = LENGTHS[length];
+  return books.filter((b) => b.pages !== null && b.pages >= min && b.pages <= max);
+}
+
+// ---------- Papeletas ----------
+
+/** Cada medio año en la estantería suma una papeleta, hasta MAX_TICKETS. */
+export const TICKET_DAYS = 182;
+export const MAX_TICKETS = 5;
+
+/** Papeletas de un libro en el sorteo para los olvidados: 1 al añadirlo, más cuanto más espera. */
+export function tickets(book: Book, now = new Date()): number {
+  return Math.min(MAX_TICKETS, 1 + Math.floor(daysSince(book.addedAt, now) / TICKET_DAYS));
+}
+
+/** Elige un índice con probabilidad proporcional a su peso. */
+function pickWeighted(weights: number[], r: number): number {
+  const total = weights.reduce((a, b) => a + b, 0);
+  let x = r * total;
+  for (let i = 0; i < weights.length; i++) {
+    x -= weights[i];
+    if (x < 0) return i;
+  }
+  return weights.length - 1;
 }
 
 /**
  * Sortea el siguiente libro entre los pendientes, dejando fuera los excluidos esta vez.
  * El libro ganador pasa a «leyendo» en el mismo paso, así no se puede repetir el sorteo.
+ * Con `weighted`, los que llevan más tiempo en la estantería tienen más papeletas.
  */
 export function draw(
   lib: Library,
   excluded: Iterable<string> = [],
   rand: () => number = fairRandom,
   now = new Date(),
+  weighted = false,
 ): { library: Library; book: Book } {
   const reading = currentBook(lib);
   if (reading) {
@@ -389,7 +498,7 @@ export function draw(
   const out = new Set(excluded);
   const pool = drawCandidates(lib).filter((b) => !out.has(b.id));
   if (pool.length === 0) throw new LibraryError('No queda ningún libro en el sorteo. Deja entrar al menos uno.');
-  const i = Math.min(pool.length - 1, Math.floor(rand() * pool.length));
+  const i = weighted ? pickWeighted(pool.map((b) => tickets(b, now)), rand()) : Math.min(pool.length - 1, Math.floor(rand() * pool.length));
   const book: Book = { ...pool[i], status: 'leyendo', startedAt: now.toISOString(), endedAt: null };
   return { library: replace(lib, book), book };
 }
@@ -406,11 +515,12 @@ export function redraw(
   excluded: Iterable<string> = [],
   rand: () => number = fairRandom,
   now = new Date(),
+  weighted = false,
 ): { library: Library; book: Book } {
   const reading = currentBook(lib);
   if (!reading) throw new LibraryError('No hay ningún libro sorteado que cambiar.');
   const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null };
-  return draw(replace(lib, back), [...excluded, reading.id], rand, now);
+  return draw(replace(lib, back), [...excluded, reading.id], rand, now, weighted);
 }
 
 /** Cierra la lectura en curso. La puntuación y las notas son opcionales. */
@@ -691,19 +801,29 @@ export function visibleBooks(lib: Library, filter: Filter, query: string, sort: 
     (b) =>
       passes(b, filter) &&
       (!tag || hasTag(b, tag)) &&
-      (!q || fold(`${b.title} ${b.author} ${b.tags.join(' ')}`).includes(q)),
+      (!q || fold(`${b.title} ${b.author} ${b.series?.name ?? ''} ${b.tags.join(' ')}`).includes(q)),
   );
   const byText = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' });
   switch (sort) {
     case 'titulo':
       return list.sort((a, b) => byText(a.title, b.title));
     case 'autor':
-      return list.sort((a, b) => byText(a.author || '￿', b.author || '￿') || byText(a.title, b.title));
+      // Dentro de cada autor, los tomos de una saga van seguidos y en orden.
+      return list.sort((a, b) => byText(a.author || '￿', b.author || '￿') || bySeries(a, b) || byText(a.title, b.title));
     case 'puntuacion':
       return list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || byText(a.title, b.title));
     default:
       return list.sort((a, b) => b.addedAt.localeCompare(a.addedAt));
   }
+}
+
+/** Agrupa las sagas por nombre y ordena sus tomos; los libros sueltos van detrás. */
+function bySeries(a: Book, b: Book): number {
+  if (!a.series || !b.series) return Number(!a.series) - Number(!b.series);
+  return (
+    a.series.name.localeCompare(b.series.name, 'es', { sensitivity: 'base' }) ||
+    (a.series.number ?? MAX_SERIES_NUMBER + 1) - (b.series.number ?? MAX_SERIES_NUMBER + 1)
+  );
 }
 
 export function daysSince(iso: string, now = new Date()): number {
@@ -726,6 +846,7 @@ export function parseLibrary(data: unknown): Library {
   const seen = new Set<string>();
   const books: Book[] = [];
   const tagSpelling: string[] = [];
+  const seriesSpelling: string[] = [];
   for (const item of raw.books) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
@@ -755,8 +876,11 @@ export function parseLibrary(data: unknown): Library {
       quotes: cleanQuotes(r.quotes),
       tags: cleanTags(r.tags, tagSpelling),
       loan: status === 'leyendo' ? null : cleanLoan(r.loan),
+      series: cleanSeries(r.series, seriesSpelling),
     });
-    tagSpelling.push(...books.at(-1)!.tags);
+    const added = books.at(-1)!;
+    tagSpelling.push(...added.tags);
+    if (added.series) seriesSpelling.push(added.series.name);
   }
 
   // Nunca más de un libro en lectura: se queda el que empezó más tarde.

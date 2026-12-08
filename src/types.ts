@@ -34,6 +34,15 @@ export interface Book {
   tags: string[];
   /** Si está prestado: a quién y desde cuándo. Un libro prestado no entra en el sorteo. */
   loan: Loan | null;
+  /** Saga a la que pertenece, si es parte de una. */
+  series: Series | null;
+}
+
+export interface Series {
+  /** Nombre de la saga, con la grafía de la primera vez que se usó. */
+  name: string;
+  /** Tomo (0 para precuelas, 1,5 para relatos intermedios); `null` si no se sabe. */
+  number: number | null;
 }
 
 export interface Loan {

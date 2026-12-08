@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DRAW_CHANCES, fold, withAnyTag } from '../engine/library';
+import { DRAW_CHANCES, fold, LENGTHS, MAX_TICKETS, tickets, withAnyTag, withLength, type Length } from '../engine/library';
 import type { Book } from '../types';
 import { Cover } from './Cover';
-import { plural } from './format';
+import { plural, seriesLabel } from './format';
 import { Modal } from './Modal';
 
 interface Props {
   candidates: Book[];
   /** Libros por leer que ahora están prestados (no entran). */
   lent: number;
-  /** Hace el sorteo de verdad (y lo guarda); devuelve el libro elegido o null si falla. */
-  onDraw: (excluded: string[]) => Book | null;
+  /** Tomos de sagas que esperan a que leas el anterior (no entran). */
+  waiting: Book[];
+  /**
+   * Hace el sorteo de verdad (y lo guarda); devuelve el libro elegido o null si falla.
+   * Con `weighted`, los libros que llevan más tiempo esperando tienen más papeletas.
+   */
+  onDraw: (excluded: string[], weighted: boolean) => Book | null;
   /** Devuelve el libro sorteado a «por leer» y sortea otro (sin repetir); null si falla. */
-  onRedraw: (excluded: string[]) => Book | null;
+  onRedraw: (excluded: string[], weighted: boolean) => Book | null;
   onClose: () => void;
 }
 
@@ -25,9 +30,17 @@ interface Round {
   outside: string[];
   /** Ids de los libros que salieron antes y se rechazaron. */
   rejected: string[];
+  /** Si el sorteo da más papeletas a los olvidados (se mantiene en las otras oportunidades). */
+  weighted: boolean;
 }
 
 type Phase = { kind: 'choose' } | ({ kind: 'spin' | 'done' } & Round);
+
+const LENGTH_LABEL: Record<Length, string> = {
+  corto: `Corto · menos de ${LENGTHS.corto.max + 1} págs.`,
+  medio: `Medio · ${LENGTHS.medio.min}–${LENGTHS.medio.max}`,
+  largo: `Largo · más de ${LENGTHS.largo.min - 1}`,
+};
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,15 +51,22 @@ function tagsOf(books: Book[]): string[] {
   return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
 
-export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props) {
+export function DrawModal({ candidates, lent, waiting, onDraw, onRedraw, onClose }: Props) {
   // Cada sorteo empieza con todos dentro; los que se dejan fuera solo cuentan para esta vez.
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   // Si se eligen etiquetas, solo entran los libros que tengan alguna de ellas.
   const [only, setOnly] = useState<string[]>([]);
+  // Largo del libro: «algo corto», «algo largo»… Sin elegir, entran todos (también los que no tienen páginas).
+  const [length, setLength] = useState<Length | null>(null);
+  const [weighted, setWeighted] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
   const tags = tagsOf(candidates);
-  const pool = withAnyTag(candidates, only);
+  const tagged = withAnyTag(candidates, only);
+  const pool = withLength(tagged, length);
   const included = pool.filter((b) => !excluded.has(b.id));
+  const withPages = tagged.filter((b) => b.pages !== null).length;
+  const noPages = tagged.length - withPages;
+  const now = new Date();
 
   const toggle = (id: string) =>
     setExcluded((prev) => {
@@ -66,14 +86,14 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
   const start = () => {
     const inside = new Set(included.map((b) => b.id));
     const outside = candidates.filter((b) => !inside.has(b.id)).map((b) => b.id);
-    const pick = onDraw(outside);
-    if (pick) spin({ pick, pool: included, outside, rejected: [] });
+    const pick = onDraw(outside, weighted);
+    if (pick) spin({ pick, pool: included, outside, rejected: [], weighted });
   };
 
   // Otra oportunidad: el que ha salido no se repite en la siguiente tirada.
   const again = (round: Round) => {
     const rejected = [...round.rejected, round.pick.id];
-    const pick = onRedraw([...round.outside, ...rejected]);
+    const pick = onRedraw([...round.outside, ...rejected], round.weighted);
     if (pick) spin({ ...round, pick, rejected });
   };
 
@@ -90,6 +110,13 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
               {lent === 1 ? 'Hay 1 libro prestado que no entra' : `Hay ${lent} libros prestados que no entran`} hasta que te lo devuelvan.
             </p>
           )}
+          {waiting.length > 0 && (
+            <p className="muted small">
+              {waiting.length === 1
+                ? `«${waiting[0].title}» no entra hasta que leas el tomo anterior de «${waiting[0].series!.name}».`
+                : `${waiting.length} tomos de sagas no entran hasta que leas el anterior.`}
+            </p>
+          )}
           {tags.length > 0 && (
             <div className="draw-tags">
               <span className="small">Solo de:</span>
@@ -102,6 +129,45 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
               </div>
             </div>
           )}
+          {withPages > 0 && (
+            <div className="draw-tags">
+              <span className="small">Largo:</span>
+              <div className="chips chips--wrap">
+                <button type="button" className={`chip chip--sm${length === null ? ' is-on' : ''}`} aria-pressed={length === null} onClick={() => setLength(null)}>
+                  Cualquiera
+                </button>
+                {(Object.keys(LENGTHS) as Length[]).map((l) => {
+                  const n = withLength(tagged, l).length;
+                  return (
+                    <button
+                      key={l}
+                      type="button"
+                      className={`chip chip--sm${length === l ? ' is-on' : ''}`}
+                      aria-pressed={length === l}
+                      disabled={n === 0 && length !== l}
+                      onClick={() => setLength(length === l ? null : l)}
+                    >
+                      {LENGTH_LABEL[l]} <span className="chip-count">{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {length && noPages > 0 && (
+            <p className="muted small">
+              {noPages === 1 ? 'Hay 1 libro sin páginas apuntadas que no entra' : `Hay ${noPages} libros sin páginas apuntadas que no entran`} con este filtro.
+            </p>
+          )}
+          {candidates.length > 1 && (
+            <label className={`draw-option${weighted ? ' is-on' : ''}`}>
+              <input type="checkbox" checked={weighted} onChange={(e) => setWeighted(e.target.checked)} />
+              <span>
+                <strong>🎟️ Más papeletas para los olvidados</strong>
+                <span className="muted small">Cada medio año en tu estantería suma una papeleta, hasta {MAX_TICKETS}.</span>
+              </span>
+            </label>
+          )}
           <div className="draw-tools">
             <button type="button" className="btn btn--link" onClick={() => setExcluded(new Set())}>
               Meter todos
@@ -113,14 +179,21 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
           <ul className="draw-list">
             {pool.map((b) => {
               const out = excluded.has(b.id);
+              const n = tickets(b, now);
+              const saga = seriesLabel(b.series);
               return (
                 <li key={b.id}>
                   <button type="button" className={`draw-item${out ? ' is-out' : ''}`} aria-pressed={!out} onClick={() => toggle(b.id)}>
                     <Cover title={b.title} author={b.author} cover={b.cover} className="cover--xs" />
                     <span className="draw-text">
                       <strong>{b.title}</strong>
-                      {b.author && <span className="muted">{b.author}</span>}
+                      {(b.author || saga) && <span className="muted">{[b.author, saga].filter(Boolean).join(' · ')}</span>}
                     </span>
+                    {weighted && !out && (
+                      <span className="draw-tickets" title={plural(n, 'papeleta', 'papeletas')} aria-label={plural(n, 'papeleta', 'papeletas')}>
+                        🎟️{n > 1 ? `×${n}` : ''}
+                      </span>
+                    )}
                     <span className="draw-check" aria-hidden="true">{out ? '' : '✓'}</span>
                   </button>
                 </li>

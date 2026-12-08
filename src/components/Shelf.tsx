@@ -4,7 +4,7 @@ import { packRows, spineSize } from '../engine/spines';
 import type { ShelfView } from '../services/look';
 import type { Book } from '../types';
 import { Cover, fakePalette } from './Cover';
-import { lentFor, LONG_LOAN_DAYS, STATUS_LABEL } from './format';
+import { lentFor, LONG_LOAN_DAYS, seriesLabel, STATUS_LABEL } from './format';
 import { Stars } from './Stars';
 
 const BOOK_MIN = 104;
@@ -133,7 +133,9 @@ export function BookShelf({ books, onOpen, view }: { books: Book[]; onOpen: (boo
       onOpen={onOpen}
       view={view}
       itemClass={(b) => `book--${b.status}${b.loan ? ' is-lent' : ''}`}
-      describe={(b) => [STATUS_LABEL[b.status], b.loan && `Prestado a ${b.loan.to} ${lentFor(b.loan.since)}`].filter(Boolean).join('. ')}
+      describe={(b) =>
+        [seriesLabel(b.series), STATUS_LABEL[b.status], b.loan && `Prestado a ${b.loan.to} ${lentFor(b.loan.since)}`].filter(Boolean).join('. ')
+      }
       decorate={(b) => (
         <>
           {b.status === 'leyendo' && <span className="ribbon">Leyendo</span>}

@@ -1014,6 +1014,65 @@ p {
   font-weight: 700;
 }
 
+.chip--sm {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Interruptor de «más papeletas para los olvidados». */
+.draw-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 2px var(--line);
+  cursor: pointer;
+}
+
+.draw-option.is-on {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--accent-2);
+}
+
+.draw-option input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--accent);
+}
+
+.draw-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.draw-tickets {
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Saga y tomo: el nombre se lleva el ancho y el tomo se queda corto. */
+.series-fields {
+  align-items: flex-start;
+}
+
+.series-name {
+  flex: 1 1 14rem;
+}
+
+.series-fields .field--short input {
+  max-width: 6rem;
+}
+
 .note {
   background: var(--second-soft);
   color: var(--second-ink);

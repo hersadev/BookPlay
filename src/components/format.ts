@@ -1,5 +1,5 @@
 import { daysSince } from '../engine/library';
-import type { Status } from '../types';
+import type { Series, Status } from '../types';
 
 const dateFmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -18,6 +18,15 @@ export function readingFor(iso: string | null): string {
   if (d === 0) return 'Empezado hoy';
   if (d === 1) return 'Empezado ayer';
   return `Desde hace ${d} días`;
+}
+
+/** Número de tomo a la española: «2», «1,5». */
+export const formatTomo = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+
+/** «Mistborn, 2» o solo «Mistborn» si no se sabe el tomo. */
+export function seriesLabel(series: Series | null): string {
+  if (!series) return '';
+  return series.number === null ? series.name : `${series.name}, ${formatTomo(series.number)}`;
 }
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { formatIsbn, looksLikeIsbn, normalizeIsbn } from '../engine/isbn';
-import { allTags, findDuplicate, findWish, type NewBook } from '../engine/library';
+import { allSeries, allTags, findDuplicate, findWish, type NewBook } from '../engine/library';
 import { workSynopsis } from '../services/bookInfo';
 import type { CoverResult } from '../services/covers';
 import { lookupIsbn, type Edition } from '../services/isbnLookup';
@@ -12,6 +12,7 @@ import { BookFacts, readFacts, type Facts } from './BookFacts';
 import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
 import { Modal } from './Modal';
+import { readSeries, SeriesFields, type SeriesDraft } from './SeriesFields';
 import { TagInput } from './TagInput';
 
 interface Props {
@@ -46,6 +47,7 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   const synopsisCtrl = useRef<AbortController | null>(null);
   const [alreadyRead, setAlreadyRead] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
+  const [series, setSeries] = useState<SeriesDraft>({ name: '', number: '' });
   const [nonce, setNonce] = useState(0);
   const [searchedFor, setSearchedFor] = useState('');
   const [lookup, setLookup] = useState<Lookup>({ kind: 'idle' });
@@ -172,13 +174,14 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   };
 
   const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
-  const factsOk = pagesOk && yearOk;
+  const seriesRead = readSeries(series);
+  const factsOk = pagesOk && yearOk && (wish || seriesRead.ok);
   const showFacts = searched || lookup.kind !== 'idle' || Boolean(facts.pages || facts.year || facts.synopsis);
 
   const add = (again: boolean) => {
     if (!title.trim() || busy || blocked || !factsOk || looksLikeIsbn(title)) return;
     const data = { title, author, cover, isbn, pages, year, synopsis };
-    onAdd(wish ? data : { ...data, alreadyRead, tags }, again);
+    onAdd(wish ? data : { ...data, alreadyRead, tags, series: seriesRead.series }, again);
   };
 
   const enter = () => {
@@ -303,6 +306,7 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
           <p className="muted small">Los deseos van aparte: no están en tu estantería ni entran en el sorteo hasta que los tengas.</p>
         ) : (
           <>
+            <SeriesFields value={series} onChange={setSeries} suggestions={allSeries(library)} />
             <TagInput value={tags} onChange={setTags} suggestions={allTags(library).map((t) => t.tag)} />
 
             <fieldset className="segmented">

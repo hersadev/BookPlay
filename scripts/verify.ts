@@ -13,6 +13,7 @@
  *   - cuándo traducir una sinopsis y cómo se trocea para el traductor
  *   - portadas hechas con una foto propia
  *   - la frase y la cantidad de confeti al terminar un libro, según las estrellas
+ *   - sorteo por largo, papeletas para los olvidados y orden de las sagas
  * Uso: npm run verify
  */
 import {
@@ -51,6 +52,14 @@ import {
   stats,
   updateBook,
   visibleBooks,
+  allSeries,
+  cleanSeries,
+  tickets,
+  MAX_TICKETS,
+  TICKET_DAYS,
+  waitingFor,
+  waitingInSeries,
+  withLength,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
@@ -515,6 +524,112 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(sizes.every((x, i) => i === 0 || (x.pieces > sizes[i - 1].pieces && x.fancy > sizes[i - 1].fancy)), 'más estrellas, más fiesta');
   ok(!sizes[2].rain && sizes[3].rain && sizes[4].rain, 'con 4 y 5 estrellas llueve confeti');
   ok(JSON.stringify(partySize(null)) === JSON.stringify(partySize(3)), 'sin puntuar es como tres estrellas');
+}
+
+// --- Largo del libro ---
+{
+  let l = emptyLibrary('A');
+  for (const [title, pages] of [['Corto', 120], ['Justo', 249], ['Medio', 250], ['Medio2', 450], ['Largo', 451], ['Sin', null]] as const) {
+    l = addBook(l, { title, pages }).library;
+  }
+  const names = (bs: { title: string }[]) => bs.map((b) => b.title).sort().join();
+  const all = drawCandidates(l);
+  ok(names(withLength(all, 'corto')) === 'Corto,Justo', 'corto: menos de 250 páginas');
+  ok(names(withLength(all, 'medio')) === 'Medio,Medio2', 'medio: de 250 a 450');
+  ok(names(withLength(all, 'largo')) === 'Largo', 'largo: más de 450');
+  ok(withLength(all, null).length === 6, 'sin filtro entran todos, también los que no tienen páginas');
+}
+
+// --- Papeletas para los olvidados ---
+{
+  const now = new Date('2027-06-01T12:00:00');
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
+  let l = emptyLibrary('A');
+  l = addBook(l, { title: 'Nuevo' }, ago(0)).library;
+  l = addBook(l, { title: 'Medio año' }, ago(TICKET_DAYS)).library;
+  l = addBook(l, { title: 'Viejísimo' }, ago(TICKET_DAYS * 20)).library;
+  const byTitle = (t: string) => l.books.find((b) => b.title === t)!;
+  ok(tickets(byTitle('Nuevo'), now) === 1, 'un libro recién añadido tiene una papeleta');
+  ok(tickets(byTitle('Medio año'), now) === 2, 'medio año en la estantería suma una');
+  ok(tickets(byTitle('Viejísimo'), now) === MAX_TICKETS, `no pasa de ${MAX_TICKETS} papeletas`);
+
+  // Con 1 + 2 + 5 papeletas, salen 1/8, 2/8 y 5/8 de las veces.
+  const counts = new Map<string, number>();
+  const N = 24_000;
+  for (let i = 0; i < N; i++) {
+    const { book } = draw(l, [], undefined, now, true);
+    counts.set(book.title, (counts.get(book.title) ?? 0) + 1);
+  }
+  for (const [t, want] of [['Nuevo', 1 / 8], ['Medio año', 2 / 8], ['Viejísimo', 5 / 8]] as const) {
+    const got = (counts.get(t) ?? 0) / N;
+    ok(Math.abs(got - want) < 0.02, `«${t}» sale según sus papeletas (${(got * 100).toFixed(1)} % y se esperaba ${(want * 100).toFixed(1)} %)`);
+  }
+  ok(draw(l, [], () => 0.999999999, now, true).book.title === l.books.at(-1)!.title, 'con papeletas, rand cercano a 1 no se sale');
+  ok(draw(l, [byTitle('Viejísimo').id], () => 0.99, now, true).book.title !== 'Viejísimo', 'con papeletas se respetan las exclusiones');
+  const first = draw(l, [], () => 0.99, now, true);
+  ok(redraw(first.library, [], () => 0.99, now, true).book.id !== first.book.id, 'otra oportunidad con papeletas no repite');
+}
+
+// --- Sagas ---
+{
+  ok(cleanSeries({ name: '  ', number: 2 }) === null, 'sin nombre no hay saga');
+  ok(cleanSeries({ name: 'Saga', number: -1 })?.number === null, 'un tomo negativo no vale');
+  ok(cleanSeries({ name: 'Saga', number: 1.55 })?.number === 1.6, 'el tomo se queda con un decimal');
+  ok(cleanSeries({ name: 'Saga', number: 0 })?.number === 0, 'el tomo 0 vale (precuelas)');
+  ok(cleanSeries({ name: 'Saga', number: '2' }) !== null && cleanSeries({ name: 'Saga', number: '2' })!.number === null, 'el tomo tiene que ser un número');
+
+  let l = emptyLibrary('A');
+  l = addBook(l, { title: 'Tomo 3', series: { name: 'Mistborn', number: 3 } }).library;
+  l = addBook(l, { title: 'Tomo 1', series: { name: 'Mistborn', number: 1 } }).library;
+  l = addBook(l, { title: 'Tomo 2', series: { name: 'mistborn', number: 2 } }).library;
+  l = addBook(l, { title: 'Relato', series: { name: 'Mistborn', number: null } }).library;
+  l = addBook(l, { title: 'Suelto' }).library;
+  const t = (title: string) => l.books.find((b) => b.title === title)!;
+  ok(t('Tomo 2').series!.name === 'Mistborn', 'el nombre de la saga se escribe como la primera vez');
+  ok(allSeries(l).join() === 'Mistborn', 'las sagas no se repiten');
+  const cands = () => drawCandidates(l).map((b) => b.title).sort().join();
+  ok(cands() === 'Relato,Suelto,Tomo 1', 'solo entra el primer tomo sin leer (y los que no tienen número)');
+  ok(waitingFor(l, t('Tomo 3'))?.title === 'Tomo 1', 'el tomo 3 espera al primero que falta');
+  ok(waitingInSeries(l).length === 2, 'dos tomos esperan');
+
+  // Se lee el 1: entra el 2, pero el 3 sigue esperando.
+  const d = draw(l, drawCandidates(l).filter((b) => b.title !== 'Tomo 1').map((b) => b.id));
+  ok(d.book.title === 'Tomo 1', 'sale el primer tomo');
+  l = finish(d.library, d.book.id, 'terminado');
+  ok(cands() === 'Relato,Suelto,Tomo 2', 'leído el 1, entra el 2');
+  // Un tomo abandonado también deja pasar al siguiente.
+  l = finish(draw(l, drawCandidates(l).filter((b) => b.title !== 'Tomo 2').map((b) => b.id)).library, t('Tomo 2').id, 'abandonado');
+  ok(cands() === 'Relato,Suelto,Tomo 3', 'abandonar un tomo deja pasar al siguiente');
+
+  // Un tomo anterior prestado y sin leer sigue cerrando el paso.
+  let p = emptyLibrary('A');
+  p = addBook(p, { title: 'Uno', series: { name: 'S', number: 1 } }).library;
+  p = addBook(p, { title: 'Dos', series: { name: 'S', number: 2 } }).library;
+  p = lend(p, p.books.find((b) => b.title === 'Uno')!.id, 'Ana');
+  ok(drawCandidates(p).length === 0, 'el 2 no sale mientras el 1 está prestado sin leer');
+
+  // Si no tienes el tomo anterior, no se espera a nada.
+  let q = addBook(emptyLibrary('A'), { title: 'Cuatro', series: { name: 'S', number: 4 } }).library;
+  ok(drawCandidates(q).length === 1, 'sin el tomo anterior en la estantería, el libro entra');
+  // Quitar la saga lo libera; cambiarla pasa por updateBook.
+  q = addBook(q, { title: 'Tres', series: { name: 'S', number: 3 } }).library;
+  ok(drawCandidates(q).length === 1, 'con el 3 por leer, el 4 espera');
+  q = updateBook(q, q.books.find((b) => b.title === 'Tres')!.id, { series: null });
+  ok(drawCandidates(q).length === 2, 'sin saga, el libro ya no cuenta como tomo');
+
+  // Orden por autor: los tomos van seguidos y en orden.
+  let o = emptyLibrary('A');
+  for (const [title, n] of [['C', 3], ['A', 1], ['Z', null], ['B', 2]] as const) {
+    o = addBook(o, { title, author: 'Autora', series: n === null ? null : { name: 'Saga', number: n } }).library;
+  }
+  o = addBook(o, { title: 'Aaa suelto', author: 'Autora' }).library;
+  ok(visibleBooks(o, 'todos', '', 'autor').map((b) => b.title).join() === 'A,B,C,Aaa suelto,Z', 'por autor, las sagas van en orden de tomo y los sueltos detrás');
+  ok(visibleBooks(o, 'todos', 'saga', 'titulo').length === 3, 'se busca por el nombre de la saga');
+
+  const back = parseLibrary(JSON.parse(JSON.stringify(l)));
+  ok(back.books.find((b) => b.title === 'Tomo 3')!.series?.number === 3, 'la saga sobrevive a exportar e importar');
+  const old = parseLibrary({ owner: 'A', books: [{ title: 'Viejo' }] });
+  ok(old.books[0].series === null, 'las copias antiguas, sin sagas, se leen igual');
 }
 
 if (failures) {

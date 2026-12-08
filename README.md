@@ -27,6 +27,14 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   de unas 5000 palabras al día. Las que ya tenías en inglés llevan un botón «🌐 Traducir al español».
 - **Decidir la siguiente lectura al azar** entre todos tus libros por leer. Antes de sortear puedes
   dejar fuera los que no te apetezcan *esa vez*; la próxima vez vuelven a entrar todos.
+- **¿Algo corto?** En el sorteo se elige el largo: corto (menos de 250 páginas), medio (250–450)
+  o largo (más de 450). Los libros sin páginas apuntadas solo entran con «Cualquiera».
+- **Más papeletas para los olvidados.** Si lo activas en el sorteo, cada medio año que un libro
+  lleva en la estantería le suma una papeleta (hasta 5), así que los que esperan desde hace
+  tiempo salen más a menudo.
+- **Sagas.** Al añadir o editar un libro le pones la saga y el número de tomo. El sorteo no te
+  da el tomo 3 si tienes el 2 sin leer (abandonarlo también cuenta como pasado), y la ficha te
+  dice a qué tomo está esperando. Ordenando por autor, los tomos salen seguidos y en orden.
 - **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
   marcarlo como **terminado** o **abandonado**.
 - **Por qué página vas.** En la tarjeta de «Ahora estás leyendo» apuntas la página y ves una barra
@@ -51,7 +59,7 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   noche en malva y ciruela, fijo o siguiendo el modo oscuro del móvil. Se guarda en cada dispositivo.
 - **Vista de lomos.** El botón 📚 junto al orden pone los libros de canto, como en una estantería
   de verdad: el grosor sale de las páginas, el que lees lleva marcapáginas y los leídos su nota.
-- Filtros (por leer, leyendo, leídos, abandonados, prestados), búsqueda por título, autor o
+- Filtros (por leer, leyendo, leídos, abandonados, prestados), búsqueda por título, autor, saga o
   etiqueta y orden por título, autor o puntuación.
 - **Se instala como app** en el móvil (Android y iPhone) y en el ordenador, y funciona sin
   conexión: guarda la app y las portadas que ya has visto. En el móvil sale un aviso para
@@ -72,7 +80,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura

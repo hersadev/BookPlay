@@ -6,9 +6,10 @@ import { BookFacts, factsOf, readFacts } from './BookFacts';
 import { Cover } from './Cover';
 import { FillButton } from './FillButton';
 import { CoverPicker } from './CoverPicker';
-import { formatDate, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
+import { formatDate, formatTomo, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
 import { Modal } from './Modal';
 import { Quotes } from './Quotes';
+import { readSeries, sameSeriesDraft, SeriesFields, seriesDraftOf } from './SeriesFields';
 import { ReadingProgress } from './ReadingProgress';
 import { Stars } from './Stars';
 import { TagInput } from './TagInput';
@@ -27,6 +28,10 @@ interface Props {
   onReturn: () => void;
   /** Etiquetas que ya hay en la estantería. */
   tagSuggestions: string[];
+  /** Sagas que ya hay en la estantería. */
+  seriesSuggestions: string[];
+  /** Tomo anterior de la saga que aún no has leído: hasta entonces este no se sortea. */
+  waitingFor?: Book;
   /** Gente a la que ya se le han prestado libros, para no escribir el nombre otra vez. */
   borrowers: string[];
   onClose: () => void;
@@ -47,6 +52,8 @@ export function BookDetail({
   onLend,
   onReturn,
   tagSuggestions,
+  seriesSuggestions,
+  waitingFor,
   borrowers,
   onClose,
 }: Props) {
@@ -57,11 +64,13 @@ export function BookDetail({
   const [notes, setNotes] = useState(book.notes);
   const [facts, setFacts] = useState(() => factsOf(book));
   const [tags, setTags] = useState(book.tags);
+  const [seriesDraft, setSeriesDraft] = useState(() => seriesDraftOf(book.series));
   const [nonce, setNonce] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const closed = book.status === 'terminado' || book.status === 'abandonado';
   const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
+  const { series, ok: seriesOk } = readSeries(seriesDraft);
   const dirty =
     title !== book.title ||
     author !== book.author ||
@@ -71,7 +80,8 @@ export function BookDetail({
     pages !== book.pages ||
     year !== book.year ||
     synopsis.trim() !== book.synopsis ||
-    !sameTags(tags, book.tags);
+    !sameTags(tags, book.tags) ||
+    !sameSeriesDraft(series, book.series);
 
   return (
     <Modal title={book.title} onClose={onClose} wide>
@@ -90,6 +100,16 @@ export function BookDetail({
           </p>
           {/* Las páginas y el año se editan más abajo; aquí solo el ISBN. */}
           {book.isbn && <p className="muted small">ISBN {formatIsbn(book.isbn)}</p>}
+          {book.series && (
+            <p className="muted small">
+              {book.series.number === null ? 'De la saga' : `Tomo ${formatTomo(book.series.number)} de`} «{book.series.name}»
+            </p>
+          )}
+          {book.status === 'pendiente' && waitingFor?.series?.number != null && (
+            <p className="note small">
+              No entra en el sorteo hasta que leas el tomo {formatTomo(waitingFor.series.number)}, «{waitingFor.title}».
+            </p>
+          )}
           {book.status === 'leyendo' && (
             <>
               <p className="muted">{readingFor(book.startedAt)}</p>
@@ -114,6 +134,7 @@ export function BookDetail({
           <BookFacts value={facts} onChange={(field, v) => setFacts((f) => ({ ...f, [field]: v }))} pagesHint="para el progreso y las estadísticas" />
           <FillButton query={{ title, author, isbn: book.isbn }} facts={facts} cover={cover} onFill={(f, c) => (setFacts(f), c !== undefined && setCover(c))} />
 
+          <SeriesFields value={seriesDraft} onChange={setSeriesDraft} suggestions={seriesSuggestions} />
           <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
 
           {book.status !== 'leyendo' && <LoanBox book={book} borrowers={borrowers} onLend={onLend} onReturn={onReturn} />}
@@ -179,8 +200,8 @@ export function BookDetail({
         <button
           type="button"
           className="btn btn--primary"
-          disabled={!dirty || !title.trim() || !pagesOk || !yearOk}
-          onClick={() => onSave({ title, author, cover, rating, notes, pages, year, synopsis, tags })}
+          disabled={!dirty || !title.trim() || !pagesOk || !yearOk || !seriesOk}
+          onClick={() => onSave({ title, author, cover, rating, notes, pages, year, synopsis, tags, series })}
         >
           Guardar cambios
         </button>

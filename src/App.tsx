@@ -17,6 +17,7 @@ import {
   addBook,
   addQuote,
   addWish,
+  allSeries,
   allTags,
   backToPending,
   currentBook,
@@ -42,6 +43,8 @@ import {
   updateWish,
   visibleBooks,
   visibleWishes,
+  waitingFor,
+  waitingInSeries,
   type Filter,
   type Sort,
 } from './engine/library';
@@ -446,10 +449,11 @@ export function App() {
         <DrawModal
           candidates={candidates}
           lent={lentPending}
+          waiting={waitingInSeries(library)}
           onClose={() => setDialog(null)}
-          onDraw={(excluded) => {
+          onDraw={(excluded, weighted) => {
             try {
-              const { library: next, book } = draw(library, excluded);
+              const { library: next, book } = draw(library, excluded, undefined, undefined, weighted);
               setLibrary(next);
               return book;
             } catch (e) {
@@ -457,9 +461,9 @@ export function App() {
               return null;
             }
           }}
-          onRedraw={(excluded) => {
+          onRedraw={(excluded, weighted) => {
             try {
-              const { library: next, book } = redraw(library, excluded);
+              const { library: next, book } = redraw(library, excluded, undefined, undefined, weighted);
               setLibrary(next);
               return book;
             } catch (e) {
@@ -486,6 +490,8 @@ export function App() {
           onLend={(to, since) => apply((l) => lend(l, detail.id, to, since), `Apuntado: «${detail.title}» está prestado 🤝`)}
           onReturn={() => apply((l) => giveBack(l, detail.id), `«${detail.title}» ha vuelto a casa 🏠`)}
           tagSuggestions={tags.map((t) => t.tag)}
+          seriesSuggestions={allSeries(library, detail.id)}
+          waitingFor={waitingFor(library, detail)}
           borrowers={borrowers}
         />
       )}
