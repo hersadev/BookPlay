@@ -14,6 +14,10 @@ export const STATUSES: Status[] = ['pendiente', 'leyendo', 'terminado', 'abandon
 export const MAX_NAME = 40;
 export const MAX_TITLE = 200;
 export const MAX_NOTES = 5000;
+export const MAX_QUOTE = 1000;
+export const MAX_QUOTES = 200;
+export const MAX_PAGES = 99_999;
+export const MAX_GOAL = 999;
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -57,7 +61,7 @@ export function cleanRating(r: unknown): number | null {
 export function emptyLibrary(owner: string): Library {
   const name = cleanName(owner);
   if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
-  return { version: 1, owner: name, books: [] };
+  return { version: 1, owner: name, books: [], goals: {} };
 }
 
 export function rename(lib: Library, owner: string): Library {
@@ -108,18 +112,44 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     cover: cleanCover(input.cover),
     isbn: normalizeIsbn(input.isbn),
     pages: cleanPages(input.pages),
+    currentPage: null,
     status: input.alreadyRead ? 'terminado' : 'pendiente',
     addedAt: at,
     startedAt: null,
     endedAt: input.alreadyRead ? at : null,
     rating: null,
     notes: '',
+    quotes: [],
   };
   return { library: { ...lib, books: [book, ...lib.books] }, book };
 }
 
-function cleanPages(p: unknown): number | null {
-  return typeof p === 'number' && Number.isInteger(p) && p > 0 && p < 100_000 ? p : null;
+/** Número de páginas válido (entero entre 1 y MAX_PAGES) o `null`. */
+export function cleanPages(p: unknown): number | null {
+  return typeof p === 'number' && Number.isInteger(p) && p > 0 && p <= MAX_PAGES ? p : null;
+}
+
+/** La página actual nunca pasa del total; la 0 es «aún no he empezado». */
+function cleanCurrentPage(p: unknown, pages: number | null): number | null {
+  const n = cleanPages(p);
+  return n !== null && pages !== null ? Math.min(n, pages) : n;
+}
+
+function cleanQuote(q: unknown): string {
+  return typeof q === 'string' ? q.trim().slice(0, MAX_QUOTE) : '';
+}
+
+function cleanQuotes(list: unknown): string[] {
+  return Array.isArray(list) ? list.map(cleanQuote).filter(Boolean).slice(0, MAX_QUOTES) : [];
+}
+
+function cleanGoals(g: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!g || typeof g !== 'object') return out;
+  for (const [year, n] of Object.entries(g)) {
+    if (/^\d{4}$/.test(year) && typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MAX_GOAL) out[year] = n;
+  }
+  return out;
 }
 
 function cleanCover(c: unknown): string | null {
@@ -140,6 +170,8 @@ export interface BookPatch {
   title?: string;
   author?: string;
   cover?: string | null;
+  pages?: number | null;
+  currentPage?: number | null;
   rating?: number | null;
   notes?: string;
 }
@@ -157,7 +189,64 @@ export function updateBook(lib: Library, id: string, patch: BookPatch): Library 
   if (patch.cover !== undefined) next.cover = cleanCover(patch.cover);
   if (patch.rating !== undefined) next.rating = cleanRating(patch.rating);
   if (patch.notes !== undefined) next.notes = cleanNotes(patch.notes);
+  if (patch.pages !== undefined) next.pages = cleanPages(patch.pages);
+  if (patch.currentPage !== undefined) next.currentPage = patch.currentPage;
+  next.currentPage = cleanCurrentPage(next.currentPage, next.pages);
   return replace(lib, next);
+}
+
+/**
+ * Apunta la página por la que vas. Si aún no se sabía cuántas páginas tiene el libro,
+ * se puede decir a la vez.
+ */
+export function setProgress(lib: Library, id: string, page: number, pages?: number | null): Library {
+  const book = getBook(lib, id);
+  const total = pages === undefined ? book.pages : cleanPages(pages);
+  if (pages !== undefined && pages !== null && total === null) throw new LibraryError('Escribe cuántas páginas tiene el libro.');
+  if (!Number.isInteger(page) || page < 0) throw new LibraryError('Escribe la página por la que vas.');
+  if (total !== null && page > total) throw new LibraryError(`Ese libro tiene ${total} páginas.`);
+  return replace(lib, { ...book, pages: total, currentPage: page === 0 ? null : page });
+}
+
+export interface Progress {
+  page: number;
+  pages: number;
+  /** De 0 a 100, entero. */
+  percent: number;
+}
+
+/** Cuánto llevas leído, si se sabe el total de páginas. */
+export function progress(book: Book): Progress | null {
+  if (!book.pages) return null;
+  const page = Math.min(book.currentPage ?? 0, book.pages);
+  return { page, pages: book.pages, percent: Math.floor((page / book.pages) * 100) };
+}
+
+/** Guarda una frase subrayada al final de la lista del libro. */
+export function addQuote(lib: Library, id: string, text: string): Library {
+  const book = getBook(lib, id);
+  const quote = cleanQuote(text);
+  if (!quote) throw new LibraryError('Escribe la frase que quieres guardar.');
+  if (book.quotes.length >= MAX_QUOTES) throw new LibraryError(`Caben ${MAX_QUOTES} citas por libro.`);
+  return replace(lib, { ...book, quotes: [...book.quotes, quote] });
+}
+
+export function removeQuote(lib: Library, id: string, index: number): Library {
+  const book = getBook(lib, id);
+  if (!(index in book.quotes)) throw new LibraryError('Esa cita ya no está.');
+  return replace(lib, { ...book, quotes: book.quotes.filter((_, i) => i !== index) });
+}
+
+/** Fija (o quita, con `null`) el reto de libros de un año. */
+export function setGoal(lib: Library, year: number, books: number | null): Library {
+  const goals = { ...lib.goals };
+  if (books === null) {
+    delete goals[year];
+    return { ...lib, goals };
+  }
+  if (!Number.isInteger(books) || books < 1 || books > MAX_GOAL) throw new LibraryError(`El reto tiene que ser de 1 a ${MAX_GOAL} libros.`);
+  goals[year] = books;
+  return { ...lib, goals };
 }
 
 export function removeBook(lib: Library, id: string): Library {
@@ -215,6 +304,8 @@ function close(book: Book, outcome: Outcome, review: Partial<Review>, now: Date)
     ...book,
     status: outcome,
     endedAt: now.toISOString(),
+    // Al terminarlo se da por leído entero; si se abandona, queda la página en la que se dejó.
+    currentPage: outcome === 'terminado' && book.pages ? book.pages : book.currentPage,
     rating: review.rating === undefined ? book.rating : cleanRating(review.rating),
     notes: review.notes === undefined ? book.notes : cleanNotes(review.notes),
   };
@@ -226,7 +317,7 @@ export function backToPending(lib: Library, id: string): Library {
   if (book.status !== 'terminado' && book.status !== 'abandonado') {
     throw new LibraryError('Solo los libros terminados o abandonados pueden volver a «por leer».');
   }
-  return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null });
+  return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null, currentPage: null });
 }
 
 export interface Stats {
@@ -251,6 +342,107 @@ export function stats(lib: Library): Stats {
   }
   s.average = rated ? Math.round((sum / rated) * 10) / 10 : null;
   return s;
+}
+
+const yearOf = (iso: string | null) => (iso ? new Date(iso).getFullYear() : null);
+
+export interface AuthorCount {
+  name: string;
+  books: number;
+}
+
+export interface YearStats {
+  year: number;
+  /** Terminados ese año, del más reciente al más antiguo. */
+  finished: Book[];
+  abandoned: Book[];
+  /** Libros terminados en cada mes (enero = 0). */
+  perMonth: number[];
+  /** Páginas de los terminados más las leídas de los abandonados. */
+  pages: number;
+  /** Terminados de los que no se sabe cuántas páginas tienen (no suman). */
+  withoutPages: number;
+  average: number | null;
+  /** Los autores de los que más has terminado (con al menos dos libros si hay de dónde elegir). */
+  authors: AuthorCount[];
+  /** El mejor puntuado; si empatan, el último que terminaste. */
+  best: Book | null;
+  goal: number | null;
+}
+
+/** Estadísticas de un año: cuenta cada libro en el año en que se terminó o se dejó. */
+export function yearStats(lib: Library, year: number): YearStats {
+  const closedIn = (status: Status) =>
+    lib.books.filter((b) => b.status === status && yearOf(b.endedAt) === year).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const finished = closedIn('terminado');
+  const abandoned = closedIn('abandonado');
+
+  const perMonth = Array<number>(12).fill(0);
+  const authors = new Map<string, AuthorCount & { stars: number }>();
+  let pages = 0;
+  let withoutPages = 0;
+  let sum = 0;
+  let rated = 0;
+  let best: Book | null = null;
+  for (const b of finished) {
+    perMonth[new Date(b.endedAt!).getMonth()]++;
+    if (b.pages) pages += b.pages;
+    else withoutPages++;
+    if (b.rating) {
+      sum += b.rating;
+      rated++;
+      if (!best || b.rating > (best.rating ?? 0)) best = b;
+    }
+    const key = fold(b.author);
+    if (key) {
+      const a = authors.get(key) ?? { name: b.author, books: 0, stars: 0 };
+      // Si lo escribiste de varias formas, se queda la que lleva mayúsculas («Le Guin» mejor que «le guin»).
+      if (a.name === a.name.toLowerCase() && b.author !== b.author.toLowerCase()) a.name = b.author;
+      a.books++;
+      a.stars += b.rating ?? 0;
+      authors.set(key, a);
+    }
+  }
+  for (const b of abandoned) pages += b.currentPage ?? 0;
+
+  const ranked = [...authors.values()].sort((a, b) => b.books - a.books || b.stars - a.stars || a.name.localeCompare(b.name, 'es'));
+  const repeated = ranked.filter((a) => a.books > 1);
+  return {
+    year,
+    finished,
+    abandoned,
+    perMonth,
+    pages,
+    withoutPages,
+    average: rated ? Math.round((sum / rated) * 10) / 10 : null,
+    authors: (repeated.length ? repeated : ranked).slice(0, 3).map(({ name, books }) => ({ name, books })),
+    best,
+    goal: lib.goals[year] ?? null,
+  };
+}
+
+/** Años con lecturas cerradas o con reto, más el actual, del más reciente al más antiguo. */
+export function readingYears(lib: Library, now = new Date()): number[] {
+  const years = new Set<number>([now.getFullYear()]);
+  for (const b of lib.books) {
+    const y = b.status === 'terminado' || b.status === 'abandonado' ? yearOf(b.endedAt) : null;
+    if (y) years.add(y);
+  }
+  for (const y of Object.keys(lib.goals)) years.add(Number(y));
+  return [...years].sort((a, b) => b - a);
+}
+
+/**
+ * Cuántos libros por delante (+) o por detrás (−) del ritmo del reto vas, contando
+ * los días que han pasado del año. `null` si el año aún no ha empezado.
+ */
+export function goalPace(goal: number, done: number, year: number, now = new Date()): number | null {
+  if (year > now.getFullYear()) return null;
+  if (year < now.getFullYear()) return done - goal;
+  const start = Date.UTC(year, 0, 1);
+  const end = Date.UTC(year + 1, 0, 1);
+  const today = Date.UTC(year, now.getMonth(), now.getDate() + 1);
+  return Math.round((done - (goal * (today - start)) / (end - start)) * 10) / 10;
 }
 
 export type Filter = 'todos' | Status;
@@ -310,12 +502,14 @@ export function parseLibrary(data: unknown): Library {
       cover: cleanCover(r.cover),
       isbn: normalizeIsbn(r.isbn),
       pages: cleanPages(r.pages),
+      currentPage: cleanCurrentPage(r.currentPage, cleanPages(r.pages)),
       status,
       addedAt: date(r.addedAt) ?? new Date().toISOString(),
       startedAt: date(r.startedAt),
       endedAt: date(r.endedAt),
       rating: cleanRating(r.rating),
       notes: cleanNotes(r.notes),
+      quotes: cleanQuotes(r.quotes),
     });
   }
 
@@ -328,5 +522,5 @@ export function parseLibrary(data: unknown): Library {
       b.startedAt = null;
     }
   }
-  return { version: 1, owner, books };
+  return { version: 1, owner, books, goals: cleanGoals(raw.goals) };
 }

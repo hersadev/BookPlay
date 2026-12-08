@@ -4,11 +4,20 @@
  *   - el sorteo solo elige entre los pendientes no excluidos y es uniforme
  *   - con un libro en lectura no se puede sortear otro hasta terminarlo o abandonarlo
  *   - puntuación y notas opcionales al cerrar
+ *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
  *   - importación de copias rotas o con varios libros en lectura
  * Uso: npm run verify
  */
 import {
   addBook,
+  addQuote,
+  goalPace,
+  progress,
+  readingYears,
+  removeQuote,
+  setGoal,
+  setProgress,
+  yearStats,
   backToPending,
   currentBook,
   draw,
@@ -151,6 +160,83 @@ ok(addBook(withIsbn, { title: 'X', pages: 12.5 }).book.pages === null, 'páginas
 ok(findDuplicate(withIsbn, 'Otro título cualquiera', '', undefined, '9788408176459') !== undefined, 'mismo ISBN es repetido aunque cambie el título');
 ok(parseLibrary({ owner: 'Ana', books: [{ title: 'Viejo' }] }).books[0].isbn === null, 'bibliotecas antiguas sin ISBN se cargan');
 
+// --- Progreso por páginas ---
+{
+  let p = emptyLibrary('Ana');
+  p = addBook(p, { title: 'Largo', pages: 400 }).library;
+  p = addBook(p, { title: 'Sin páginas' }).library;
+  const largo = p.books.find((b) => b.title === 'Largo')!;
+  const sin = p.books.find((b) => b.title === 'Sin páginas')!;
+  ok(progress(largo)?.percent === 0, 'un libro con páginas empieza en 0 %');
+  ok(progress(sin) === null, 'sin total de páginas no hay porcentaje');
+  p = setProgress(p, largo.id, 100);
+  ok(progress(p.books.find((b) => b.id === largo.id)!)?.percent === 25, 'página 100 de 400 es un 25 %');
+  throws(() => setProgress(p, largo.id, 401), 'no se pasa del total de páginas');
+  throws(() => setProgress(p, largo.id, 1.5), 'la página es un número entero');
+  throws(() => setProgress(p, sin.id, 10, 0), 'el total de páginas tiene que ser válido');
+  p = setProgress(p, sin.id, 30, 120);
+  const sinNow = p.books.find((b) => b.id === sin.id)!;
+  ok(sinNow.pages === 120 && sinNow.currentPage === 30, 'se puede dar el total y la página a la vez');
+  p = updateBook(p, sin.id, { pages: 20 });
+  ok(p.books.find((b) => b.id === sin.id)!.currentPage === 20, 'si bajas el total, la página actual no se queda por encima');
+
+  const d = draw(p, [sin.id]);
+  ok(d.book.id === largo.id && d.book.currentPage === 100, 'el sorteo conserva la página');
+  p = finish(d.library, largo.id, 'terminado');
+  ok(p.books.find((b) => b.id === largo.id)!.currentPage === 400, 'al terminar se da por leído entero');
+  p = backToPending(p, largo.id);
+  ok(p.books.find((b) => b.id === largo.id)!.currentPage === null, 'al volver a «por leer» se empieza de cero');
+  const d2 = draw(p, [largo.id]);
+  p = finish(setProgress(d2.library, sin.id, 7), sin.id, 'abandonado');
+  ok(p.books.find((b) => b.id === sin.id)!.currentPage === 7, 'al abandonar queda la página en la que lo dejaste');
+}
+
+// --- Citas ---
+{
+  let q = addBook(emptyLibrary('Ana'), { title: 'Citable' }).library;
+  const id = q.books[0].id;
+  throws(() => addQuote(q, id, '   '), 'no se guarda una cita vacía');
+  q = addQuote(addQuote(q, id, '  Primera frase  '), id, 'Segunda');
+  ok(q.books[0].quotes.join('|') === 'Primera frase|Segunda', 'las citas se guardan limpias y en orden');
+  q = removeQuote(q, id, 0);
+  ok(q.books[0].quotes.join('|') === 'Segunda', 'se puede borrar una cita');
+  throws(() => removeQuote(q, id, 5), 'no se borra una cita que no existe');
+}
+
+// --- Reto y estadísticas del año ---
+{
+  let y = emptyLibrary('Ana');
+  const at = (iso: string) => new Date(iso);
+  const read = (title: string, author: string, when: string, rating: number | null, pages?: number) => {
+    const r = addBook(y, { title, author, pages });
+    y = markRead(r.library, r.book.id, { rating }, at(when));
+  };
+  read('A', 'Le Guin', '2027-01-10T12:00:00', 4, 300);
+  read('B', 'le guin', '2027-03-05T12:00:00', 5, 200);
+  read('C', 'Austen', '2027-03-20T12:00:00', 5);
+  read('D', 'Otro', '2026-06-01T12:00:00', 3, 100);
+  const ab = addBook(y, { title: 'E', pages: 500 });
+  const drawn = draw(ab.library, [], () => 0, at('2027-02-01T12:00:00'));
+  y = finish(setProgress(drawn.library, ab.book.id, 50), ab.book.id, 'abandonado', {}, at('2027-04-01T12:00:00'));
+
+  throws(() => setGoal(y, 2027, 0), 'el reto es de al menos un libro');
+  y = setGoal(y, 2027, 24);
+  const st = yearStats(y, 2027);
+  ok(st.finished.length === 3 && st.abandoned.length === 1, 'cuenta terminados y abandonados del año');
+  ok(st.perMonth[0] === 1 && st.perMonth[2] === 2 && st.perMonth.reduce((a, b) => a + b) === 3, 'libros por mes');
+  ok(st.pages === 550 && st.withoutPages === 1, 'páginas: terminados más lo leído de los abandonados');
+  ok(st.average === 4.7, 'nota media del año');
+  ok(st.authors[0]?.name === 'Le Guin' && st.authors[0].books === 2 && st.authors.length === 1, 'autor favorito sin mirar mayúsculas');
+  ok(st.best?.title === 'C', 'el mejor puntuado, y si empatan el último');
+  ok(st.goal === 24, 'el reto del año');
+  ok(yearStats(y, 2026).goal === null && yearStats(y, 2026).finished.length === 1, 'cada año va aparte');
+  ok(readingYears(y, at('2027-06-01T12:00:00')).join() === '2027,2026', 'años con lecturas');
+  ok(goalPace(24, 12, 2027, at('2027-07-02T12:00:00'))! > -0.5 && goalPace(24, 12, 2027, at('2027-07-02T12:00:00'))! < 0.5, 'a mitad de año, 12 de 24 va al día');
+  ok(goalPace(24, 3, 2028, at('2027-07-02T12:00:00')) === null, 'un reto futuro aún no tiene ritmo');
+  y = setGoal(y, 2027, null);
+  ok(!('2027' in y.goals), 'se puede quitar el reto');
+}
+
 // --- Importación ---
 throws(() => parseLibrary(null), 'rechaza null');
 throws(() => parseLibrary({ owner: 'Ana' }), 'rechaza sin libros');
@@ -171,6 +257,14 @@ ok(repaired.books.filter((b) => b.status === 'leyendo').length === 1, 'nunca má
 ok(currentBook(repaired)?.title === 'Dos', 'se queda en lectura el más reciente');
 const tres = repaired.books.find((b) => b.title === 'Tres')!;
 ok(tres.status === 'pendiente' && tres.rating === null && tres.cover === null, 'campos raros se normalizan');
+ok(repaired.books.every((b) => Array.isArray(b.quotes) && b.pages === null) && JSON.stringify(repaired.goals) === '{}', 'copias antiguas sin citas, páginas ni reto');
+const odd = parseLibrary({
+  owner: 'Ana',
+  goals: { 2027: 24, 2028: -1, raro: 5, 2029: 2.5 },
+  books: [{ title: 'P', pages: 100, currentPage: 900, quotes: ['  hola ', '', 7] }],
+});
+ok(JSON.stringify(odd.goals) === '{"2027":24}', 'retos raros se descartan');
+ok(odd.books[0].currentPage === 100 && odd.books[0].quotes.join('|') === 'hola', 'página y citas se normalizan al importar');
 ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(lib)))) === JSON.stringify(lib), 'exportar e importar da lo mismo');
 
 if (failures) {

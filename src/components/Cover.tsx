@@ -18,6 +18,9 @@ function hash(s: string): number {
   return Math.abs(h);
 }
 
+/** Los dos colores del degradado de la portada inventada de un título. */
+export const fakePalette = (title: string) => PALETTES[hash(title) % PALETTES.length];
+
 interface Props {
   title: string;
   author?: string;
@@ -30,7 +33,7 @@ export function Cover({ title, author, cover, className = '' }: Props) {
   useEffect(() => setFailed(false), [cover]);
 
   if (!cover || failed) {
-    const [a, b] = PALETTES[hash(title) % PALETTES.length];
+    const [a, b] = fakePalette(title);
     return (
       <div className={`cover cover--fake ${className}`} style={{ background: `linear-gradient(150deg, ${a}, ${b})` }} role="img" aria-label={`Portada de ${title}`}>
         <span className="fake-flower" aria-hidden="true">✿</span>

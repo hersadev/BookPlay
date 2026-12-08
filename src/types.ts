@@ -12,7 +12,10 @@ export interface Book {
   cover: string | null;
   /** ISBN-13 de la edición, si se escaneó o se escribió. */
   isbn: string | null;
+  /** Páginas del libro, si se saben. */
   pages: number | null;
+  /** Página por la que vas (o en la que lo dejaste, si lo abandonaste). */
+  currentPage: number | null;
   status: Status;
   /** Fechas en ISO. */
   addedAt: string;
@@ -21,12 +24,16 @@ export interface Book {
   /** De 1 a 5 estrellas, opcional. */
   rating: number | null;
   notes: string;
+  /** Frases subrayadas, en el orden en que se guardaron. */
+  quotes: string[];
 }
 
 export interface Library {
   version: 1;
   owner: string;
   books: Book[];
+  /** Reto de lectura: libros que quieres leer cada año (clave: el año, «2027»). */
+  goals: Record<string, number>;
 }
 
 export interface Review {

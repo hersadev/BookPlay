@@ -7,9 +7,12 @@ import { plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import { ReviewModal } from './components/ReviewModal';
 import { Shelf } from './components/Shelf';
+import { StatsModal } from './components/StatsModal';
+import { SummaryModal } from './components/SummaryModal';
 import { Welcome } from './components/Welcome';
 import {
   addBook,
+  addQuote,
   backToPending,
   currentBook,
   draw,
@@ -19,7 +22,10 @@ import {
   LibraryError,
   markRead,
   removeBook,
+  removeQuote,
   rename,
+  setGoal,
+  setProgress,
   stats,
   updateBook,
   visibleBooks,
@@ -36,7 +42,9 @@ type Dialog =
   | { kind: 'detail'; id: string }
   | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
   | { kind: 'rename' }
-  | { kind: 'install' };
+  | { kind: 'install' }
+  | { kind: 'stats'; year?: number }
+  | { kind: 'summary'; year: number };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -121,6 +129,10 @@ export function App() {
   const s = stats(library);
   const books = visibleBooks(library, filter, query, sort);
   const find = (id: string) => library.books.find((b) => b.id === id);
+  const thisYear = new Date().getFullYear();
+  const goal = library.goals[thisYear];
+  const readThisYear = goal ? library.books.filter((b) => b.status === 'terminado' && b.endedAt && new Date(b.endedAt).getFullYear() === thisYear).length : 0;
+  const progressOf = (id: string) => (page: number, pages?: number | null) => apply((l) => setProgress(l, id, page, pages));
 
   const openReview = (book: Book, outcome: Outcome) => setDialog({ kind: 'review', id: book.id, outcome, mode: 'finish' });
 
@@ -168,6 +180,9 @@ export function App() {
                       📲 Instalar como app
                     </button>
                   )}
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'stats' }))}>
+                    📊 Estadísticas y reto
+                  </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'rename' }))}>
                     ✏️ Cambiar mi nombre
                   </button>
@@ -210,6 +225,7 @@ export function App() {
           onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
           onDraw={() => setDialog({ kind: 'draw' })}
           onAdd={() => setDialog({ kind: 'add' })}
+          onProgress={(page, pages) => (current ? progressOf(current.id)(page, pages) : false)}
         />
 
         <ul className="stats" aria-label="Resumen">
@@ -232,6 +248,18 @@ export function App() {
               <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
             </li>
           )}
+          <li className="stats-more">
+            <button type="button" onClick={() => setDialog({ kind: 'stats' })}>
+              {goal ? (
+                <>
+                  🎯 <strong>{readThisYear}</strong> de {goal} en {thisYear}
+                </>
+              ) : (
+                <>📊 Estadísticas y reto</>
+              )}
+              <span aria-hidden="true"> ›</span>
+            </button>
+          </li>
         </ul>
 
         {library.books.length > 0 && (
@@ -322,6 +350,9 @@ export function App() {
           onFinish={(outcome) => openReview(detail, outcome)}
           onMarkRead={() => setDialog({ kind: 'review', id: detail.id, outcome: 'terminado', mode: 'markRead' })}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
+          onProgress={progressOf(detail.id)}
+          onAddQuote={(text) => apply((l) => addQuote(l, detail.id, text))}
+          onRemoveQuote={(i) => apply((l) => removeQuote(l, detail.id, i))}
         />
       )}
 
@@ -351,6 +382,20 @@ export function App() {
           onExport={() => (exportLibrary(library), notify('Copia descargada'))}
           onClose={() => setDialog(null)}
         />
+      )}
+
+      {dialog?.kind === 'stats' && (
+        <StatsModal
+          library={library}
+          initialYear={dialog.year}
+          onClose={() => setDialog(null)}
+          onSetGoal={(year, books) => apply((l) => setGoal(l, year, books), books === null ? `Reto de ${year} quitado` : `¡Reto de ${year}: ${books} ${books === 1 ? 'libro' : 'libros'}! 🎯`)}
+          onSummary={(year) => setDialog({ kind: 'summary', year })}
+        />
+      )}
+
+      {dialog?.kind === 'summary' && (
+        <SummaryModal library={library} year={dialog.year} notify={notify} onClose={() => setDialog({ kind: 'stats', year: dialog.year })} />
       )}
 
       {toast && (

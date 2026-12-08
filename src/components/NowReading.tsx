@@ -1,6 +1,7 @@
 import type { Book } from '../types';
 import { Cover } from './Cover';
 import { plural, readingFor } from './format';
+import { ReadingProgress } from './ReadingProgress';
 
 interface Props {
   current: Book | undefined;
@@ -10,9 +11,10 @@ interface Props {
   onOpen: (book: Book) => void;
   onDraw: () => void;
   onAdd: () => void;
+  onProgress: (page: number, pages?: number | null) => boolean;
 }
 
-export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onAdd }: Props) {
+export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onAdd, onProgress }: Props) {
   if (current) {
     return (
       <section className="hero hero--reading" aria-label="Lectura actual">
@@ -24,6 +26,7 @@ export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, o
           <h2>{current.title}</h2>
           {current.author && <p className="hero-author">{current.author}</p>}
           <p className="muted">{readingFor(current.startedAt)}</p>
+          <ReadingProgress key={current.id} book={current} onSave={onProgress} />
           <div className="hero-actions">
             <button type="button" className="btn btn--primary" onClick={onFinish}>
               ¡Lo he terminado!

@@ -19,7 +19,15 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   dejar fuera los que no te apetezcan *esa vez*; la próxima vez vuelven a entrar todos.
 - **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
   marcarlo como **terminado** o **abandonado**.
+- **Por qué página vas.** En la tarjeta de «Ahora estás leyendo» apuntas la página y ves una barra
+  de progreso con el porcentaje. Si el libro no tenía el número de páginas, se lo dices ahí mismo.
 - **Puntuación y notas** (opcionales) al cerrar un libro, terminado o abandonado. Se pueden editar después.
+- **Citas favoritas.** Cada libro guarda una lista de frases subrayadas, aparte de las notas.
+- **Estadísticas y reto anual.** Libros leídos por mes, páginas, autores favoritos, nota media y
+  abandonados de cada año, y un reto tipo «24 libros en 2027» con su anillo de progreso y si vas
+  por delante o por detrás del ritmo.
+- **Resumen del año.** Una tarjeta de 1080 × 1920 (historia de Instagram) con tus lecturas del año,
+  tu mejor puntuado y cuántos abandonaste, para compartir desde el móvil o descargar.
 - Filtros (por leer, leyendo, leídos, abandonados), búsqueda y orden por título, autor o puntuación.
 - **Se instala como app** en el móvil (Android y iPhone) y en el ordenador, y funciona sin
   conexión: guarda la app y las portadas que ya has visto. En el móvil sale un aviso para
@@ -40,7 +48,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
@@ -50,6 +58,7 @@ npm run dev      # http://localhost:5176
 - `src/engine/isbn.ts`, `src/services/isbnLookup.ts` y `src/services/scanner.ts`: validación del
   ISBN, datos de la edición y lector de códigos (BarcodeDetector nativo o zxing-wasm en Safari).
 - `src/services/storage.ts`: guardado local, exportar e importar.
+- `src/services/yearCard.ts`: dibuja la tarjeta del resumen del año en un canvas.
 - `src/services/install.ts` y `src/sw-template.js`: instalación como app y modo sin conexión
   (el `sw.js` final lo genera `vite.config.ts` con la lista de ficheros del build).
 - `src/components/`: pantallas y diálogos.
