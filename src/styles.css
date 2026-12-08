@@ -1636,6 +1636,11 @@ p {
   width: 190px;
 }
 
+.draw-result .actions {
+  justify-content: center;
+  margin-top: 0.4rem;
+}
+
 .draw-result h3 {
   font-size: 1.6rem;
   color: var(--plum);

@@ -3,6 +3,7 @@
  *   - alta de libros, repetidos y libros ya leídos
  *   - el sorteo solo elige entre los pendientes no excluidos y es uniforme
  *   - con un libro en lectura no se puede sortear otro hasta terminarlo o abandonarlo
+ *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
  *   - importación de copias rotas o con varios libros en lectura
@@ -33,6 +34,8 @@ import {
   currentBook,
   draw,
   drawCandidates,
+  DRAW_CHANCES,
+  redraw,
   emptyLibrary,
   findDuplicate,
   finish,
@@ -102,6 +105,28 @@ for (let i = 0; i < N; i++) {
 ok(counts.size === 5, 'todos los pendientes pueden salir');
 for (const c of counts.values()) ok(Math.abs(c / N - 0.2) < 0.02, `reparto uniforme (${((c / N) * 100).toFixed(1)} %)`);
 ok(draw(lib, [], () => 0.999999999).book.id === drawCandidates(lib).at(-1)!.id, 'rand cercano a 1 no se sale del array');
+
+// --- Otra oportunidad ---
+{
+  ok(DRAW_CHANCES === 3, 'la ruleta da tres oportunidades');
+  throws(() => redraw(lib), 'no se gira otra vez sin un libro sorteado');
+  const a = draw(lib, excluded);
+  for (let i = 0; i < 100; i++) {
+    const b = redraw(a.library, excluded);
+    ok(b.book.id !== a.book.id && !excluded.includes(b.book.id), 'otra oportunidad no repite ni mete a los excluidos');
+    const back = b.library.books.find((x) => x.id === a.book.id)!;
+    ok(back.status === 'pendiente' && back.startedAt === null, 'el rechazado vuelve a «por leer»');
+    ok(b.library.books.filter((x) => x.status === 'leyendo').length === 1, 'solo queda un libro en lectura');
+  }
+  const t1 = draw(lib);
+  const t2 = redraw(t1.library);
+  const t3 = redraw(t2.library, [t1.book.id]);
+  ok(new Set([t1.book.id, t2.book.id, t3.book.id]).size === 3, 'tres tiradas, tres libros distintos');
+  ok(currentBook(t3.library)?.id === t3.book.id && drawCandidates(t3.library).length === 4, 'el tercero se queda en lectura');
+  const solo = draw(lib, ids.slice(1));
+  throws(() => redraw(solo.library, ids.slice(1)), 'sin más libros no hay otra oportunidad');
+  ok(currentBook(solo.library)?.id === solo.book.id, 'y el sorteado se queda');
+}
 
 // --- Bloqueo mientras se lee ---
 const first = draw(lib, [], () => 0);

@@ -19,6 +19,7 @@ import {
   backToPending,
   currentBook,
   draw,
+  redraw,
   drawCandidates,
   emptyLibrary,
   finish,
@@ -429,6 +430,16 @@ export function App() {
               return book;
             } catch (e) {
               notify(e instanceof LibraryError ? e.message : 'No se ha podido sortear.');
+              return null;
+            }
+          }}
+          onRedraw={(excluded) => {
+            try {
+              const { library: next, book } = redraw(library, excluded);
+              setLibrary(next);
+              return book;
+            } catch (e) {
+              notify(e instanceof LibraryError ? e.message : 'No se ha podido sortear otra vez.');
               return null;
             }
           }}

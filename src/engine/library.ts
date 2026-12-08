@@ -360,6 +360,25 @@ export function draw(
   return { library: replace(lib, book), book };
 }
 
+/** Veces que se puede girar la ruleta en un sorteo: con la última, el libro se queda sí o sí. */
+export const DRAW_CHANCES = 3;
+
+/**
+ * Otra oportunidad: el libro que acaba de salir vuelve a «por leer» (con su página) y se
+ * sortea otro entre los demás. Lo de contar las oportunidades lo lleva la ruleta.
+ */
+export function redraw(
+  lib: Library,
+  excluded: Iterable<string> = [],
+  rand: () => number = fairRandom,
+  now = new Date(),
+): { library: Library; book: Book } {
+  const reading = currentBook(lib);
+  if (!reading) throw new LibraryError('No hay ningún libro sorteado que cambiar.');
+  const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null };
+  return draw(replace(lib, back), [...excluded, reading.id], rand, now);
+}
+
 /** Cierra la lectura en curso. La puntuación y las notas son opcionales. */
 export function finish(lib: Library, id: string, outcome: Outcome, review: Partial<Review> = {}, now = new Date()): Library {
   const book = getBook(lib, id);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { fold, withAnyTag } from '../engine/library';
+import { DRAW_CHANCES, fold, withAnyTag } from '../engine/library';
 import type { Book } from '../types';
 import { Cover } from './Cover';
 import { plural } from './format';
@@ -11,10 +11,23 @@ interface Props {
   lent: number;
   /** Hace el sorteo de verdad (y lo guarda); devuelve el libro elegido o null si falla. */
   onDraw: (excluded: string[]) => Book | null;
+  /** Devuelve el libro sorteado a «por leer» y sortea otro (sin repetir); null si falla. */
+  onRedraw: (excluded: string[]) => Book | null;
   onClose: () => void;
 }
 
-type Phase = { kind: 'choose' } | { kind: 'spin'; pick: Book; pool: Book[] } | { kind: 'done'; pick: Book };
+/** Una tirada: el libro que ha salido, los que entraban y los que ya se han descartado. */
+interface Round {
+  pick: Book;
+  /** Los que entraban en el sorteo al empezar. */
+  pool: Book[];
+  /** Ids de los candidatos que se dejaron fuera al empezar. */
+  outside: string[];
+  /** Ids de los libros que salieron antes y se rechazaron. */
+  rejected: string[];
+}
+
+type Phase = { kind: 'choose' } | ({ kind: 'spin' | 'done' } & Round);
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,7 +38,7 @@ function tagsOf(books: Book[]): string[] {
   return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
 
-export function DrawModal({ candidates, lent, onDraw, onClose }: Props) {
+export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props) {
   // Cada sorteo empieza con todos dentro; los que se dejan fuera solo cuentan para esta vez.
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   // Si se eligen etiquetas, solo entran los libros que tengan alguna de ellas.
@@ -45,12 +58,23 @@ export function DrawModal({ candidates, lent, onDraw, onClose }: Props) {
 
   const toggleTag = (tag: string) => setOnly((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
 
+  const spin = (round: Round) => {
+    const left = round.pool.filter((b) => !round.rejected.includes(b.id));
+    setPhase({ kind: left.length < 2 || reducedMotion() ? 'done' : 'spin', ...round });
+  };
+
   const start = () => {
     const inside = new Set(included.map((b) => b.id));
-    const pick = onDraw(candidates.filter((b) => !inside.has(b.id)).map((b) => b.id));
-    if (!pick) return;
-    if (included.length < 2 || reducedMotion()) setPhase({ kind: 'done', pick });
-    else setPhase({ kind: 'spin', pick, pool: included });
+    const outside = candidates.filter((b) => !inside.has(b.id)).map((b) => b.id);
+    const pick = onDraw(outside);
+    if (pick) spin({ pick, pool: included, outside, rejected: [] });
+  };
+
+  // Otra oportunidad: el que ha salido no se repite en la siguiente tirada.
+  const again = (round: Round) => {
+    const rejected = [...round.rejected, round.pick.id];
+    const pick = onRedraw([...round.outside, ...rejected]);
+    if (pick) spin({ ...round, pick, rejected });
   };
 
   return (
@@ -103,7 +127,10 @@ export function DrawModal({ candidates, lent, onDraw, onClose }: Props) {
               );
             })}
           </ul>
-          <p className="muted small">Cuando salga un libro no podrás sortear otro hasta que lo termines o lo dejes.</p>
+          <p className="muted small">
+            Tienes {DRAW_CHANCES} oportunidades: si no te convence el que sale, puedes girar otra vez, pero el último se queda sí o sí. Luego no podrás sortear
+            otro hasta que lo termines o lo dejes.
+          </p>
           <div className="actions">
             <button type="button" className="btn btn--ghost" onClick={onClose}>
               Cancelar
@@ -115,31 +142,68 @@ export function DrawModal({ candidates, lent, onDraw, onClose }: Props) {
         </div>
       )}
 
-      {phase.kind === 'spin' && <Spinner pool={phase.pool} pick={phase.pick} onEnd={() => setPhase({ kind: 'done', pick: phase.pick })} />}
-
-      {phase.kind === 'done' && (
-        <div className="draw-result">
-          <Hearts />
-          <Cover title={phase.pick.title} author={phase.pick.author} cover={phase.pick.cover} className="cover--lg pop" />
-          <h3>{phase.pick.title}</h3>
-          {phase.pick.author && <p className="muted">{phase.pick.author}</p>}
-          <p>¡Ya tienes lectura! Disfrútala 💗</p>
-          <button type="button" className="btn btn--primary btn--big" onClick={onClose}>
-            ¡A leer!
-          </button>
-        </div>
+      {phase.kind === 'spin' && (
+        <Spinner
+          key={phase.rejected.length}
+          pool={phase.pool.filter((b) => !phase.rejected.includes(b.id))}
+          pick={phase.pick}
+          last={phase.rejected.length + 1 === DRAW_CHANCES}
+          onEnd={() => setPhase({ ...phase, kind: 'done' })}
+        />
       )}
+
+      {phase.kind === 'done' && <Result round={phase} onAgain={() => again(phase)} onClose={onClose} />}
     </Modal>
   );
 }
 
+/** El libro que ha salido y, si quedan, la opción de girar otra vez. */
+function Result({ round, onAgain, onClose }: { round: Round; onAgain: () => void; onClose: () => void }) {
+  const { pick } = round;
+  const chancesLeft = DRAW_CHANCES - round.rejected.length - 1;
+  const othersLeft = round.pool.filter((b) => b.id !== pick.id && !round.rejected.includes(b.id)).length;
+  const canRetry = chancesLeft > 0 && othersLeft > 0;
+  return (
+    <div className="draw-result">
+      <Hearts />
+      <Cover key={pick.id} title={pick.title} author={pick.author} cover={pick.cover} className="cover--lg pop" />
+      <h3>{pick.title}</h3>
+      {pick.author && <p className="muted">{pick.author}</p>}
+      {canRetry ? (
+        <p>
+          ¿No te convence? Te {chancesLeft === 1 ? 'queda 1 oportunidad' : `quedan ${chancesLeft} oportunidades`}
+          {chancesLeft === 1 ? ': lo que salga después se queda sí o sí.' : '.'}
+        </p>
+      ) : round.rejected.length > 0 ? (
+        <p>{chancesLeft === 0 ? 'Era tu última oportunidad: este se queda sí o sí 😉' : 'No quedaban más libros en el sorteo: este se queda 😉'}</p>
+      ) : (
+        <p>¡Ya tienes lectura! Disfrútala 💗</p>
+      )}
+      <div className="actions">
+        {canRetry && (
+          <button type="button" className="btn btn--ghost" onClick={onAgain}>
+            🎲 Otra oportunidad
+          </button>
+        )}
+        <button type="button" className="btn btn--primary btn--big" onClick={onClose}>
+          ¡A leer!
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Ruleta: pasa portadas cada vez más despacio y se para en el libro elegido. */
-function Spinner({ pool, pick, onEnd }: { pool: Book[]; pick: Book; onEnd: () => void }) {
+function Spinner({ pool, pick, last, onEnd }: { pool: Book[]; pick: Book; last: boolean; onEnd: () => void }) {
+  // La baraja y el ganador se fijan al montar (cada tirada monta una ruleta nueva con su key),
+  // así un re-render del padre a mitad de giro no la reinicia.
+  const [deck] = useState(() => ({ pool, pick }));
   const [shown, setShown] = useState(pool[0]);
   const end = useRef(onEnd);
   end.current = onEnd;
 
   useEffect(() => {
+    const { pool, pick } = deck;
     const steps = 22;
     let i = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -155,14 +219,14 @@ function Spinner({ pool, pick, onEnd }: { pool: Book[]; pick: Book; onEnd: () =>
     };
     timer = setTimeout(tick, 60);
     return () => clearTimeout(timer);
-  }, [pool, pick]);
+  }, [deck]);
 
   return (
     <div className="spinner-stage" aria-live="polite">
       <div className="spinner-card" key={shown.id}>
         <Cover title={shown.title} author={shown.author} cover={shown.cover} className="cover--lg" />
       </div>
-      <p className="muted">Barajando tu estantería…</p>
+      <p className="muted">{last ? 'Última oportunidad… ¡este se queda!' : 'Barajando tu estantería…'}</p>
     </div>
   );
 }
