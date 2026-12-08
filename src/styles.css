@@ -788,6 +788,52 @@ p {
   font-weight: 700;
 }
 
+/* ---------- Filtros rápidos del sorteo ---------- */
+.draw-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  font-weight: 700;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.draw-author {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.draw-author .select {
+  max-width: 14rem;
+  text-overflow: ellipsis;
+}
+
+.draw-weight {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.draw-weight input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--rose);
+}
+
+.draw-weight small {
+  font-weight: 400;
+}
+
 .note {
   background: var(--lilac-soft);
   color: #5b21b6;

@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DRAW_CHANCES, fold, withAnyTag } from '../engine/library';
+import {
+  authorsOf,
+  drawChances,
+  DRAW_CHANCES,
+  fold,
+  isShort,
+  LONG_WAIT_DAYS,
+  MAX_DRAW_WEIGHT,
+  filterDraw,
+  SHORT_BOOK,
+  waitingLong,
+  withAnyTag,
+  type DrawFilters,
+} from '../engine/library';
 import type { Book } from '../types';
 import { Cover } from './Cover';
 import { plural } from './format';
@@ -10,9 +23,9 @@ interface Props {
   /** Libros por leer que ahora están prestados (no entran). */
   lent: number;
   /** Hace el sorteo de verdad (y lo guarda); devuelve el libro elegido o null si falla. */
-  onDraw: (excluded: string[]) => Book | null;
+  onDraw: (excluded: string[], weighted: boolean) => Book | null;
   /** Devuelve el libro sorteado a «por leer» y sortea otro (sin repetir); null si falla. */
-  onRedraw: (excluded: string[]) => Book | null;
+  onRedraw: (excluded: string[], weighted: boolean) => Book | null;
   onClose: () => void;
 }
 
@@ -25,9 +38,32 @@ interface Round {
   outside: string[];
   /** Ids de los libros que salieron antes y se rechazaron. */
   rejected: string[];
+  /** Si el sorteo da ventaja a los que llevan más tiempo esperando. */
+  weighted: boolean;
 }
 
 type Phase = { kind: 'choose' } | ({ kind: 'spin' | 'done' } & Round);
+
+/** El sorteo ponderado es una preferencia: se recuerda para la próxima vez. */
+const WEIGHTED_KEY = 'bookplay-weighted-draw';
+
+function loadWeighted(): boolean {
+  try {
+    return localStorage.getItem(WEIGHTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveWeighted(on: boolean) {
+  try {
+    localStorage.setItem(WEIGHTED_KEY, on ? '1' : '0');
+  } catch {
+    // Sin almacenamiento (modo privado): solo vale para esta vez.
+  }
+}
+
+const percent = (p: number) => (p > 0 && p < 0.01 ? '<1 %' : `${Math.round(p * 100)} %`);
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,10 +79,27 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   // Si se eligen etiquetas, solo entran los libros que tengan alguna de ellas.
   const [only, setOnly] = useState<string[]>([]);
+  // Filtros rápidos: cortos, de un autor/a, los que llevan más de un año esperando.
+  const [quick, setQuick] = useState<Omit<DrawFilters, 'tags'>>({});
+  const [weighted, setWeighted] = useState(loadWeighted);
+  const [now] = useState(() => new Date());
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
   const tags = tagsOf(candidates);
-  const pool = withAnyTag(candidates, only);
+  const tagged = withAnyTag(candidates, only);
+  const pool = filterDraw(tagged, quick, now);
   const included = pool.filter((b) => !excluded.has(b.id));
+  const chances = drawChances(included, weighted, now);
+  const authors = authorsOf(tagged);
+  // Cuántos quedarían al activar cada filtro, contando con los demás que ya están puestos.
+  const shortCount = filterDraw(tagged, { ...quick, short: true }, now).length;
+  const longCount = filterDraw(tagged, { ...quick, waiting: true }, now).length;
+  const noPages = quick.short ? filterDraw(tagged, { ...quick, short: false }, now).filter((b) => b.pages === null).length : 0;
+  const filtering = only.length > 0 || Boolean(quick.short || quick.author || quick.waiting);
+
+  const toggleWeighted = (on: boolean) => {
+    setWeighted(on);
+    saveWeighted(on);
+  };
 
   const toggle = (id: string) =>
     setExcluded((prev) => {
@@ -66,14 +119,14 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
   const start = () => {
     const inside = new Set(included.map((b) => b.id));
     const outside = candidates.filter((b) => !inside.has(b.id)).map((b) => b.id);
-    const pick = onDraw(outside);
-    if (pick) spin({ pick, pool: included, outside, rejected: [] });
+    const pick = onDraw(outside, weighted);
+    if (pick) spin({ pick, pool: included, outside, rejected: [], weighted });
   };
 
   // Otra oportunidad: el que ha salido no se repite en la siguiente tirada.
   const again = (round: Round) => {
     const rejected = [...round.rejected, round.pick.id];
-    const pick = onRedraw([...round.outside, ...rejected]);
+    const pick = onRedraw([...round.outside, ...rejected], round.weighted);
     if (pick) spin({ ...round, pick, rejected });
   };
 
@@ -102,6 +155,72 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
               </div>
             </div>
           )}
+          <div className="draw-filters">
+            <span className="small">Filtros rápidos:</span>
+            <div className="chips chips--wrap">
+              <button
+                type="button"
+                className={`chip chip--tag${quick.short ? ' is-on' : ''}`}
+                aria-pressed={Boolean(quick.short)}
+                disabled={!quick.short && shortCount === 0}
+                onClick={() => setQuick((q) => ({ ...q, short: !q.short }))}
+                title={`Libros de ${SHORT_BOOK} páginas o menos`}
+              >
+                📏 Cortos <span className="chip-count">{shortCount}</span>
+              </button>
+              <button
+                type="button"
+                className={`chip chip--tag${quick.waiting ? ' is-on' : ''}`}
+                aria-pressed={Boolean(quick.waiting)}
+                disabled={!quick.waiting && longCount === 0}
+                onClick={() => setQuick((q) => ({ ...q, waiting: !q.waiting }))}
+                title={`En tu estantería desde hace ${LONG_WAIT_DAYS} días o más`}
+              >
+                ⏳ Más de un año esperando <span className="chip-count">{longCount}</span>
+              </button>
+            </div>
+            {authors.length > 1 && (
+              <label className="draw-author">
+                <span className="small">Autor/a</span>
+                <select className="select" value={quick.author ?? ''} onChange={(e) => setQuick((q) => ({ ...q, author: e.target.value || null }))}>
+                  <option value="">Cualquiera</option>
+                  {authors.map((a) => (
+                    <option key={fold(a.name)} value={a.name}>
+                      {a.name} ({a.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {noPages > 0 && (
+            <p className="muted small">
+              {noPages === 1 ? '1 libro no tiene' : `${noPages} libros no tienen`} las páginas puestas y no {noPages === 1 ? 'entra' : 'entran'} en «Cortos». Puedes
+              completarlas desde su ficha.
+            </p>
+          )}
+          <label className="draw-weight">
+            <input type="checkbox" checked={weighted} onChange={(e) => toggleWeighted(e.target.checked)} />
+            <span>
+              Dar ventaja a los que llevan más tiempo esperando
+              <small className="muted"> (cada año en la estantería suma; como mucho, {MAX_DRAW_WEIGHT} veces la probabilidad de uno recién llegado)</small>
+            </span>
+          </label>
+          {pool.length === 0 && filtering && (
+            <p className="muted small">
+              Ningún libro cumple estos filtros.{' '}
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={() => {
+                  setOnly([]);
+                  setQuick({});
+                }}
+              >
+                Quitar filtros
+              </button>
+            </p>
+          )}
           <div className="draw-tools">
             <button type="button" className="btn btn--link" onClick={() => setExcluded(new Set())}>
               Meter todos
@@ -120,6 +239,17 @@ export function DrawModal({ candidates, lent, onDraw, onRedraw, onClose }: Props
                     <span className="draw-text">
                       <strong>{b.title}</strong>
                       {b.author && <span className="muted">{b.author}</span>}
+                      {(weighted || quick.short) && (
+                        <span className="muted small">
+                          {[
+                            quick.short && isShort(b) && `${b.pages} págs.`,
+                            weighted && waitingLong(b, now) && '⏳',
+                            weighted && !out && `${percent(chances.get(b.id) ?? 0)} de probabilidad`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
                     </span>
                     <span className="draw-check" aria-hidden="true">{out ? '' : '✓'}</span>
                   </button>

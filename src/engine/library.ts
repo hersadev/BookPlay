@@ -338,15 +338,87 @@ export function drawCandidates(lib: Library): Book[] {
   return lib.books.filter((b) => b.status === 'pendiente' && !b.loan);
 }
 
+// ---------- Filtros rápidos y peso del sorteo ----------
+
+/** Hasta cuántas páginas cuenta un libro como corto. */
+export const SHORT_BOOK = 250;
+/** Días en la estantería a partir de los cuales un libro «lleva mucho esperando». */
+export const LONG_WAIT_DAYS = 365;
+/** En el sorteo ponderado, cuántas veces más puede salir el que más espera que uno recién llegado. */
+export const MAX_DRAW_WEIGHT = 3;
+
+export const isShort = (b: Book) => b.pages !== null && b.pages <= SHORT_BOOK;
+export const waitingLong = (b: Book, now = new Date()) => daysSince(b.addedAt, now) >= LONG_WAIT_DAYS;
+
+export interface DrawFilters {
+  /** Etiquetas: vale cualquiera de ellas. */
+  tags?: Iterable<string>;
+  /** Solo los de SHORT_BOOK páginas o menos (los que no tienen páginas apuntadas no entran). */
+  short?: boolean;
+  /** Solo los de este autor. */
+  author?: string | null;
+  /** Solo los que llevan LONG_WAIT_DAYS o más en la estantería. */
+  waiting?: boolean;
+}
+
+/** Aplica los filtros rápidos del sorteo: tienen que cumplirse todos a la vez. */
+export function filterDraw(books: Book[], f: DrawFilters, now = new Date()): Book[] {
+  const author = f.author ? fold(f.author) : '';
+  return withAnyTag(books, f.tags ?? []).filter(
+    (b) => (!f.short || isShort(b)) && (!author || fold(b.author) === author) && (!f.waiting || waitingLong(b, now)),
+  );
+}
+
+/** Autores de una lista de libros, en orden alfabético y con cuántos libros tiene cada uno. */
+export function authorsOf(books: Book[]): { name: string; count: number }[] {
+  const byKey = new Map<string, { name: string; count: number }>();
+  for (const b of books) {
+    const k = fold(b.author);
+    if (!k) continue;
+    const a = byKey.get(k) ?? { name: b.author, count: 0 };
+    if (a.name === a.name.toLowerCase() && b.author !== b.author.toLowerCase()) a.name = b.author;
+    a.count++;
+    byKey.set(k, a);
+  }
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+}
+
+/**
+ * Peso de un libro en el sorteo ponderado: 1 el recién llegado, 2 al año de esperar y
+ * MAX_DRAW_WEIGHT como mucho, para que los nuevos sigan teniendo opciones.
+ */
+export function drawWeight(book: Book, now = new Date()): number {
+  return Math.min(MAX_DRAW_WEIGHT, 1 + daysSince(book.addedAt, now) / LONG_WAIT_DAYS);
+}
+
+/** Posibilidades de salir de cada libro (de 0 a 1, suman 1). */
+export function drawChances(books: Book[], weighted: boolean, now = new Date()): Map<string, number> {
+  const weights = books.map((b) => (weighted ? drawWeight(b, now) : 1));
+  const total = weights.reduce((a, w) => a + w, 0);
+  return new Map(books.map((b, i) => [b.id, weights[i] / total]));
+}
+
+function pickIndex(weights: number[], r: number): number {
+  const total = weights.reduce((a, w) => a + w, 0);
+  let x = r * total;
+  for (let i = 0; i < weights.length; i++) {
+    x -= weights[i];
+    if (x < 0) return i;
+  }
+  return weights.length - 1;
+}
+
 /**
  * Sortea el siguiente libro entre los pendientes, dejando fuera los excluidos esta vez.
  * El libro ganador pasa a «leyendo» en el mismo paso, así no se puede repetir el sorteo.
+ * Con `weighted`, los que llevan más tiempo en la estantería tienen algo más de probabilidad.
  */
 export function draw(
   lib: Library,
   excluded: Iterable<string> = [],
   rand: () => number = fairRandom,
   now = new Date(),
+  weighted = false,
 ): { library: Library; book: Book } {
   const reading = currentBook(lib);
   if (reading) {
@@ -355,7 +427,7 @@ export function draw(
   const out = new Set(excluded);
   const pool = drawCandidates(lib).filter((b) => !out.has(b.id));
   if (pool.length === 0) throw new LibraryError('No queda ningún libro en el sorteo. Deja entrar al menos uno.');
-  const i = Math.min(pool.length - 1, Math.floor(rand() * pool.length));
+  const i = weighted ? pickIndex(pool.map((b) => drawWeight(b, now)), rand()) : Math.min(pool.length - 1, Math.floor(rand() * pool.length));
   const book: Book = { ...pool[i], status: 'leyendo', startedAt: now.toISOString(), endedAt: null };
   return { library: replace(lib, book), book };
 }
@@ -372,11 +444,12 @@ export function redraw(
   excluded: Iterable<string> = [],
   rand: () => number = fairRandom,
   now = new Date(),
+  weighted = false,
 ): { library: Library; book: Book } {
   const reading = currentBook(lib);
   if (!reading) throw new LibraryError('No hay ningún libro sorteado que cambiar.');
   const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null };
-  return draw(replace(lib, back), [...excluded, reading.id], rand, now);
+  return draw(replace(lib, back), [...excluded, reading.id], rand, now, weighted);
 }
 
 /** Cierra la lectura en curso. La puntuación y las notas son opcionales. */

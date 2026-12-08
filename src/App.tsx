@@ -423,9 +423,9 @@ export function App() {
           candidates={candidates}
           lent={lentPending}
           onClose={() => setDialog(null)}
-          onDraw={(excluded) => {
+          onDraw={(excluded, weighted) => {
             try {
-              const { library: next, book } = draw(library, excluded);
+              const { library: next, book } = draw(library, excluded, undefined, undefined, weighted);
               setLibrary(next);
               return book;
             } catch (e) {
@@ -433,9 +433,9 @@ export function App() {
               return null;
             }
           }}
-          onRedraw={(excluded) => {
+          onRedraw={(excluded, weighted) => {
             try {
-              const { library: next, book } = redraw(library, excluded);
+              const { library: next, book } = redraw(library, excluded, undefined, undefined, weighted);
               setLibrary(next);
               return book;
             } catch (e) {

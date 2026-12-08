@@ -8,6 +8,7 @@
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
  *   - importación de copias rotas o con varios libros en lectura
  *   - etiquetas, préstamos y lista de deseos
+ *   - filtros rápidos del sorteo (cortos, autor, los que más esperan) y sorteo ponderado
  * Uso: npm run verify
  */
 import {
@@ -34,6 +35,12 @@ import {
   currentBook,
   draw,
   drawCandidates,
+  drawChances,
+  drawWeight,
+  filterDraw,
+  authorsOf,
+  MAX_DRAW_WEIGHT,
+  SHORT_BOOK,
   DRAW_CHANCES,
   redraw,
   emptyLibrary,
@@ -382,6 +389,55 @@ ok(old.books[0].loan === null, 'el libro en lectura no puede estar prestado');
 ok(old.books[1].loan === null && old.books[1].tags.length === 0, 'préstamos y etiquetas rotos se descartan');
 const wishIds = parseLibrary({ owner: 'Ana', books: [{ id: 'x', title: 'A' }], wishes: [{ id: 'x', title: 'B' }, { title: '' }, null] });
 ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no comparten id con los libros');
+
+// --- Filtros rápidos y sorteo ponderado ---
+{
+  const now = new Date('2027-06-01T12:00:00');
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
+  let q: Library = emptyLibrary('Ana');
+  q = addBook(q, { title: 'Corto', author: 'Ana María Matute', pages: 120 }, ago(10)).library;
+  q = addBook(q, { title: 'Justo', author: 'ana maria matute', pages: SHORT_BOOK }, ago(400)).library;
+  q = addBook(q, { title: 'Largo', author: 'Galdós', pages: 900 }, ago(800)).library;
+  q = addBook(q, { title: 'Sin páginas', author: '' }, ago(5000)).library;
+  const pool = drawCandidates(q);
+  // Los libros nuevos van delante: se comparan los títulos ordenados.
+  const names = (bs: { title: string }[]) => bs.map((b) => b.title).sort().join('|');
+  ok(names(filterDraw(pool, { short: true }, now)) === 'Corto|Justo', 'cortos: hasta SHORT_BOOK páginas y sin los que no tienen páginas');
+  ok(names(filterDraw(pool, { author: 'ANA MARÍA MATUTE' }, now)) === 'Corto|Justo', 'por autor sin mirar mayúsculas ni tildes');
+  ok(names(filterDraw(pool, { waiting: true }, now)) === 'Justo|Largo|Sin páginas', 'los que llevan más de un año esperando');
+  ok(names(filterDraw(pool, { short: true, waiting: true }, now)) === 'Justo', 'los filtros se suman');
+  ok(filterDraw(pool, {}, now).length === 4, 'sin filtros entran todos');
+  const au = authorsOf(pool);
+  ok(au.length === 2 && au[0].name === 'Ana María Matute' && au[0].count === 2 && au[1].name === 'Galdós', 'autores agrupados y sin anónimos');
+
+  const byTitle = (t: string) => pool.find((b) => b.title === t)!;
+  ok(drawWeight(byTitle('Corto'), ago(10)) === 1, 'un libro recién llegado pesa 1');
+  ok(Math.abs(drawWeight(byTitle('Justo'), now) - (1 + 400 / 365)) < 1e-9, 'el peso crece con los días de espera');
+  ok(drawWeight(byTitle('Sin páginas'), now) === MAX_DRAW_WEIGHT, 'el peso tiene un tope');
+  const flat = drawChances(pool, false, now);
+  ok([...flat.values()].every((p) => Math.abs(p - 0.25) < 1e-9), 'sin ponderar, todos igual');
+  const weighted = drawChances(pool, true, now);
+  ok(Math.abs([...weighted.values()].reduce((a, p) => a + p, 0) - 1) < 1e-9, 'las probabilidades suman 1');
+  ok(weighted.get(byTitle('Sin páginas').id)! > weighted.get(byTitle('Corto').id)!, 'el que más espera tiene más probabilidad');
+
+  // Uno nuevo (peso 1) contra uno que espera desde hace años (peso 3): 25 % y 75 %.
+  let duo: Library = emptyLibrary('Ana');
+  duo = addBook(duo, { title: 'Nuevo' }, now).library;
+  duo = addBook(duo, { title: 'Viejo' }, ago(3000)).library;
+  const old = duo.books.find((b) => b.title === 'Viejo')!.id;
+  let olds = 0;
+  for (let i = 0; i < N; i++) if (draw(duo, [], undefined, now, true).book.id === old) olds++;
+  ok(Math.abs(olds / N - 0.75) < 0.02, `ponderado: el que espera sale ~75 % (${((olds / N) * 100).toFixed(1)} %)`);
+  let unweighted = 0;
+  for (let i = 0; i < N; i++) if (draw(duo, [], undefined, now).book.id === old) unweighted++;
+  ok(Math.abs(unweighted / N - 0.5) < 0.02, 'sin ponderar sigue siendo al 50 %');
+  // En la lista va primero el último añadido (Viejo, peso 3) y luego Nuevo (peso 1).
+  ok(draw(duo, [], () => 0.999999999, now, true).book.title === 'Nuevo', 'ponderado: rand cercano a 1 no se sale del array');
+  ok(draw(duo, [], () => 0.7, now, true).book.title === 'Viejo', 'ponderado: el viejo ocupa los 3/4 primeros');
+  ok(draw(duo, [old], undefined, now, true).book.title === 'Nuevo', 'ponderado respeta las exclusiones');
+  const first = draw(duo, [], () => 0, now, true);
+  ok(first.book.title === 'Viejo' && redraw(first.library, [], () => 0, now, true).book.title === 'Nuevo', 'otra oportunidad ponderada no repite');
+}
 
 if (failures) {
   console.error(`\n${failures} de ${checks} comprobaciones fallaron`);
