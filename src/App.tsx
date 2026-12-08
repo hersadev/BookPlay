@@ -6,29 +6,39 @@ import { InstallModal } from './components/InstallModal';
 import { plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import { ReviewModal } from './components/ReviewModal';
-import { Shelf } from './components/Shelf';
+import { BookShelf, Shelf } from './components/Shelf';
 import { StatsModal } from './components/StatsModal';
 import { SummaryModal } from './components/SummaryModal';
 import { Welcome } from './components/Welcome';
+import { WishDetail } from './components/WishDetail';
 import {
   addBook,
   addQuote,
+  addWish,
+  allTags,
   backToPending,
   currentBook,
   draw,
   drawCandidates,
   emptyLibrary,
   finish,
+  fold,
+  giveBack,
+  gotWish,
+  lend,
   LibraryError,
   markRead,
   removeBook,
   removeQuote,
+  removeWish,
   rename,
   setGoal,
   setProgress,
   stats,
   updateBook,
+  updateWish,
   visibleBooks,
+  visibleWishes,
   type Filter,
   type Sort,
 } from './engine/library';
@@ -37,9 +47,10 @@ import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './servic
 import type { Book, Library, Outcome } from './types';
 
 type Dialog =
-  | { kind: 'add'; scan?: boolean; n?: number }
+  | { kind: 'add'; scan?: boolean; n?: number; wish?: boolean }
   | { kind: 'draw' }
   | { kind: 'detail'; id: string }
+  | { kind: 'wish'; id: string }
   | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
   | { kind: 'rename' }
   | { kind: 'install' }
@@ -54,12 +65,17 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'leyendo', label: 'Leyendo' },
   { id: 'terminado', label: 'Leídos' },
   { id: 'abandonado', label: 'Abandonados' },
+  { id: 'prestados', label: 'Prestados' },
 ];
+
+type View = 'estanteria' | 'deseos';
 
 export function App() {
   const [library, setLibrary] = useState<Library | null>(loadLibrary);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [view, setView] = useState<View>('estanteria');
   const [filter, setFilter] = useState<Filter>('todos');
+  const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('recientes');
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
@@ -127,12 +143,21 @@ export function App() {
   const current = currentBook(library);
   const candidates = drawCandidates(library);
   const s = stats(library);
-  const books = visibleBooks(library, filter, query, sort);
+  const tags = allTags(library);
+  // Si la etiqueta elegida se queda sin libros, se deja de filtrar por ella.
+  const activeTag = tag && tags.some((t) => fold(t.tag) === fold(tag)) ? tag : null;
+  const books = visibleBooks(library, filter, query, sort, activeTag);
+  const wishes = visibleWishes(library, query);
   const find = (id: string) => library.books.find((b) => b.id === id);
   const thisYear = new Date().getFullYear();
   const goal = library.goals[thisYear];
   const readThisYear = goal ? library.books.filter((b) => b.status === 'terminado' && b.endedAt && new Date(b.endedAt).getFullYear() === thisYear).length : 0;
   const progressOf = (id: string) => (page: number, pages?: number | null) => apply((l) => setProgress(l, id, page, pages));
+  const borrowers = [...new Set(library.books.flatMap((b) => (b.loan ? [b.loan.to] : [])))].sort((a, b) => a.localeCompare(b, 'es'));
+  const lentPending = library.books.filter((b) => b.status === 'pendiente' && b.loan).length;
+  const filters = FILTERS.filter((f) => f.id !== 'prestados' || s.lent > 0 || filter === 'prestados');
+  const inWishes = view === 'deseos';
+  const openAdd = () => setDialog({ kind: 'add', wish: inWishes });
 
   const openReview = (book: Book, outcome: Outcome) => setDialog({ kind: 'review', id: book.id, outcome, mode: 'finish' });
 
@@ -151,6 +176,7 @@ export function App() {
   };
 
   const detail = dialog?.kind === 'detail' ? find(dialog.id) : undefined;
+  const wishDetail = dialog?.kind === 'wish' ? library.wishes.find((w) => w.id === dialog.id) : undefined;
   const reviewing = dialog?.kind === 'review' ? find(dialog.id) : undefined;
 
   return (
@@ -164,8 +190,8 @@ export function App() {
           </div>
         </div>
         <div className="top-actions">
-          <button type="button" className="btn btn--primary" onClick={() => setDialog({ kind: 'add' })}>
-            <span aria-hidden="true">＋</span> Añadir libro
+          <button type="button" className="btn btn--primary" onClick={openAdd}>
+            <span aria-hidden="true">＋</span> {inWishes ? 'Añadir deseo' : 'Añadir libro'}
           </button>
           <div className="menu-wrap">
             <button type="button" className="btn btn--icon" aria-label="Más opciones" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
@@ -216,88 +242,149 @@ export function App() {
         </div>
       )}
 
-      <main className="content">
-        <NowReading
-          current={current}
-          candidates={candidates.length}
-          onFinish={() => current && openReview(current, 'terminado')}
-          onAbandon={() => current && openReview(current, 'abandonado')}
-          onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
-          onDraw={() => setDialog({ kind: 'draw' })}
-          onAdd={() => setDialog({ kind: 'add' })}
-          onProgress={(page, pages) => (current ? progressOf(current.id)(page, pages) : false)}
-        />
+      <nav className="views" role="tablist" aria-label="Qué ver">
+        <button type="button" role="tab" aria-selected={!inWishes} className={`view-tab${!inWishes ? ' is-on' : ''}`} onClick={() => setView('estanteria')}>
+          📚 Mi estantería <span className="view-count">{library.books.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={inWishes} className={`view-tab${inWishes ? ' is-on' : ''}`} onClick={() => setView('deseos')}>
+          💝 Mis deseos <span className="view-count">{library.wishes.length}</span>
+        </button>
+      </nav>
 
-        <ul className="stats" aria-label="Resumen">
-          <li>
-            <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
-          </li>
-          <li>
-            <strong>{s.pendiente}</strong> por leer
-          </li>
-          <li>
-            <strong>{s.terminado}</strong> {s.terminado === 1 ? 'leído' : 'leídos'}
-          </li>
-          {s.abandonado > 0 && (
-            <li>
-              <strong>{s.abandonado}</strong> {s.abandonado === 1 ? 'abandonado' : 'abandonados'}
-            </li>
+      {inWishes ? (
+        <main className="content">
+          <section className="wish-intro">
+            <h2>Libros que quiero</h2>
+            <p className="muted">Los que aún no tienes. Van aparte de tu estantería y no entran en el sorteo hasta que te hagas con ellos.</p>
+          </section>
+
+          {library.wishes.length > 0 && (
+            <div className="toolbar">
+              <div className="toolbar-right">
+                <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título o autor…" aria-label="Buscar" />
+              </div>
+            </div>
           )}
-          {s.average !== null && (
-            <li>
-              <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
-            </li>
+
+          {library.wishes.length === 0 ? (
+            <div className="empty">
+              <div className="empty-shelf" aria-hidden="true" />
+              <h2>Tu lista de deseos está vacía</h2>
+              <p className="muted">Apunta los libros que te apetecen: los que te recomiendan, los que ves en la librería…</p>
+              <button type="button" className="btn btn--primary btn--big" onClick={openAdd}>
+                Añadir mi primer deseo
+              </button>
+            </div>
+          ) : wishes.length === 0 ? (
+            <p className="empty muted">No hay deseos que coincidan.</p>
+          ) : (
+            <Shelf items={wishes} onOpen={(w) => setDialog({ kind: 'wish', id: w.id })} itemClass={() => 'book--deseo'} describe={() => 'En tu lista de deseos'} />
           )}
-          <li className="stats-more">
-            <button type="button" onClick={() => setDialog({ kind: 'stats' })}>
-              {goal ? (
-                <>
-                  🎯 <strong>{readThisYear}</strong> de {goal} en {thisYear}
-                </>
-              ) : (
-                <>📊 Estadísticas y reto</>
+        </main>
+      ) : (
+        <main className="content">
+          <NowReading
+            current={current}
+            candidates={candidates.length}
+            onFinish={() => current && openReview(current, 'terminado')}
+            onAbandon={() => current && openReview(current, 'abandonado')}
+            onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
+            onDraw={() => setDialog({ kind: 'draw' })}
+            onAdd={() => setDialog({ kind: 'add' })}
+            onProgress={(page, pages) => (current ? progressOf(current.id)(page, pages) : false)}
+          />
+
+          <ul className="stats" aria-label="Resumen">
+            <li>
+              <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
+            </li>
+            <li>
+              <strong>{s.pendiente}</strong> por leer
+            </li>
+            <li>
+              <strong>{s.terminado}</strong> {s.terminado === 1 ? 'leído' : 'leídos'}
+            </li>
+            {s.abandonado > 0 && (
+              <li>
+                <strong>{s.abandonado}</strong> {s.abandonado === 1 ? 'abandonado' : 'abandonados'}
+              </li>
+            )}
+            {s.lent > 0 && (
+              <li>
+                <strong>{s.lent}</strong> {s.lent === 1 ? 'prestado' : 'prestados'}
+              </li>
+            )}
+            {s.average !== null && (
+              <li>
+                <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
+              </li>
+            )}
+            <li className="stats-more">
+              <button type="button" onClick={() => setDialog({ kind: 'stats' })}>
+                {goal ? (
+                  <>
+                    🎯 <strong>{readThisYear}</strong> de {goal} en {thisYear}
+                  </>
+                ) : (
+                  <>📊 Estadísticas y reto</>
+                )}
+                <span aria-hidden="true"> ›</span>
+              </button>
+            </li>
+          </ul>
+
+          {library.books.length > 0 && (
+            <div className="toolbar">
+              <div className="chips" role="tablist" aria-label="Filtrar">
+                {filters.map((f) => (
+                  <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`chip${filter === f.id ? ' is-on' : ''}`} onClick={() => setFilter(f.id)}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="toolbar-right">
+                <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título, autor o etiqueta…" aria-label="Buscar" />
+                <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
+                  <option value="recientes">Recientes</option>
+                  <option value="titulo">Título</option>
+                  <option value="autor">Autor</option>
+                  <option value="puntuacion">Puntuación</option>
+                </select>
+              </div>
+              {tags.length > 0 && (
+                <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
+                  <span className="chips-label" aria-hidden="true">
+                    🏷️
+                  </span>
+                  {tags.map((t) => {
+                    const on = activeTag !== null && fold(activeTag) === fold(t.tag);
+                    return (
+                      <button key={t.tag} type="button" aria-pressed={on} className={`chip chip--tag${on ? ' is-on' : ''}`} onClick={() => setTag(on ? null : t.tag)}>
+                        {t.tag} <span className="chip-count">{t.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-              <span aria-hidden="true"> ›</span>
-            </button>
-          </li>
-        </ul>
-
-        {library.books.length > 0 && (
-          <div className="toolbar">
-            <div className="chips" role="tablist" aria-label="Filtrar">
-              {FILTERS.map((f) => (
-                <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`chip${filter === f.id ? ' is-on' : ''}`} onClick={() => setFilter(f.id)}>
-                  {f.label}
-                </button>
-              ))}
             </div>
-            <div className="toolbar-right">
-              <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título o autor…" aria-label="Buscar" />
-              <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
-                <option value="recientes">Recientes</option>
-                <option value="titulo">Título</option>
-                <option value="autor">Autor</option>
-                <option value="puntuacion">Puntuación</option>
-              </select>
-            </div>
-          </div>
-        )}
+          )}
 
-        {library.books.length === 0 ? (
-          <div className="empty">
-            <div className="empty-shelf" aria-hidden="true" />
-            <h2>Tu estantería está vacía</h2>
-            <p className="muted">Añade los libros que tienes en casa: escribe el título y te busco la portada.</p>
-            <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
-              Añadir mi primer libro
-            </button>
-          </div>
-        ) : books.length === 0 ? (
-          <p className="empty muted">No hay libros que coincidan.</p>
-        ) : (
-          <Shelf books={books} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
-        )}
-      </main>
+          {library.books.length === 0 ? (
+            <div className="empty">
+              <div className="empty-shelf" aria-hidden="true" />
+              <h2>Tu estantería está vacía</h2>
+              <p className="muted">Añade los libros que tienes en casa: escribe el título y te busco la portada.</p>
+              <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
+                Añadir mi primer libro
+              </button>
+            </div>
+          ) : books.length === 0 ? (
+            <p className="empty muted">No hay libros que coincidan.</p>
+          ) : (
+            <BookShelf books={books} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
+          )}
+        </main>
+      )}
 
       <footer className="foot muted small">
         Tus libros se guardan en este navegador. Exporta una copia de vez en cuando · BookPlay v{__APP_VERSION__}
@@ -308,14 +395,21 @@ export function App() {
           key={dialog.n ?? 0}
           library={library}
           autoScan={dialog.scan}
+          wish={dialog.wish}
           onClose={() => setDialog(null)}
           onAdd={(input, again) => {
             try {
-              const { library: next, book } = addBook(library, input);
-              setLibrary(next);
+              if (dialog.wish) {
+                const { library: next, wish } = addWish(library, input);
+                setLibrary(next);
+                notify(`«${wish.title}» apuntado en tus deseos 💝`);
+              } else {
+                const { library: next, book, fulfilled } = addBook(library, input);
+                setLibrary(next);
+                notify(fulfilled ? `¡Deseo cumplido! «${book.title}» ya está en tu estantería 🎁` : `«${book.title}» ya está en tu estantería 📚`);
+              }
               // Para meter muchos libros seguidos: se abre otra vez la cámara.
-              setDialog(again ? { kind: 'add', scan: true, n: (dialog.n ?? 0) + 1 } : null);
-              notify(`«${book.title}» ya está en tu estantería 📚`);
+              setDialog(again ? { kind: 'add', scan: true, n: (dialog.n ?? 0) + 1, wish: dialog.wish } : null);
             } catch (e) {
               notify(e instanceof LibraryError ? e.message : 'No se ha podido añadir.');
             }
@@ -326,6 +420,7 @@ export function App() {
       {dialog?.kind === 'draw' && (
         <DrawModal
           candidates={candidates}
+          lent={lentPending}
           onClose={() => setDialog(null)}
           onDraw={(excluded) => {
             try {
@@ -353,6 +448,24 @@ export function App() {
           onProgress={progressOf(detail.id)}
           onAddQuote={(text) => apply((l) => addQuote(l, detail.id, text))}
           onRemoveQuote={(i) => apply((l) => removeQuote(l, detail.id, i))}
+          onLend={(to, since) => apply((l) => lend(l, detail.id, to, since), `Apuntado: «${detail.title}» está prestado 🤝`)}
+          onReturn={() => apply((l) => giveBack(l, detail.id), `«${detail.title}» ha vuelto a casa 🏠`)}
+          tagSuggestions={tags.map((t) => t.tag)}
+          borrowers={borrowers}
+        />
+      )}
+
+      {wishDetail && (
+        <WishDetail
+          key={wishDetail.id}
+          wish={wishDetail}
+          onClose={() => setDialog(null)}
+          onSave={(patch) => apply((l) => updateWish(l, wishDetail.id, patch), 'Cambios guardados') && setDialog(null)}
+          onRemove={() => apply((l) => removeWish(l, wishDetail.id), `«${wishDetail.title}» ha salido de tus deseos`) && setDialog(null)}
+          onGot={(patch) =>
+            apply((l) => gotWish(updateWish(l, wishDetail.id, patch), wishDetail.id).library, `¡Deseo cumplido! «${patch.title?.trim() || wishDetail.title}» ya está en tu estantería 🎁`) &&
+            setDialog(null)
+          }
         />
       )}
 

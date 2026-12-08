@@ -26,6 +26,29 @@ export interface Book {
   notes: string;
   /** Frases subrayadas, en el orden en que se guardaron. */
   quotes: string[];
+  /** Etiquetas propias («Fantasía», «Regalos»…), con la grafía de la primera vez que se usó. */
+  tags: string[];
+  /** Si está prestado: a quién y desde cuándo. Un libro prestado no entra en el sorteo. */
+  loan: Loan | null;
+}
+
+export interface Loan {
+  to: string;
+  /** Fecha en ISO. */
+  since: string;
+}
+
+/** Un libro que todavía no se tiene: no está en la estantería ni entra en el sorteo. */
+export interface Wish {
+  id: string;
+  title: string;
+  author: string;
+  cover: string | null;
+  isbn: string | null;
+  pages: number | null;
+  addedAt: string;
+  /** Dónde lo viste, quién te lo recomendó, cuánto cuesta… */
+  notes: string;
 }
 
 export interface Library {
@@ -34,6 +57,7 @@ export interface Library {
   books: Book[];
   /** Reto de lectura: libros que quieres leer cada año (clave: el año, «2027»). */
   goals: Record<string, number>;
+  wishes: Wish[];
 }
 
 export interface Review {

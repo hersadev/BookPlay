@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { formatIsbn, looksLikeIsbn, normalizeIsbn } from '../engine/isbn';
-import { findDuplicate, type NewBook } from '../engine/library';
+import { allTags, findDuplicate, findWish, type NewBook } from '../engine/library';
 import { lookupIsbn, type Edition } from '../services/isbnLookup';
 import { cameraAvailable } from '../services/scanner';
 import type { Library } from '../types';
@@ -8,11 +8,14 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
 import { Modal } from './Modal';
+import { TagInput } from './TagInput';
 
 interface Props {
   library: Library;
   /** Abrir directamente la cámara (al encadenar varios escaneos). */
   autoScan?: boolean;
+  /** Para la lista de deseos: sin etiquetas, sin «ya lo he leído» y sin sorteo. */
+  wish?: boolean;
   /** `again`: tras añadirlo, abrir el escáner para el siguiente. */
   onAdd: (book: NewBook, again: boolean) => void;
   onClose: () => void;
@@ -25,7 +28,7 @@ type Lookup =
   | { kind: 'notfound'; isbn: string }
   | { kind: 'error'; isbn: string; message: string };
 
-export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
+export function AddBook({ library, autoScan = false, wish = false, onAdd, onClose }: Props) {
   const canScan = cameraAvailable();
   const [view, setView] = useState<'form' | 'scan'>(autoScan && canScan ? 'scan' : 'form');
   const [title, setTitle] = useState('');
@@ -34,6 +37,7 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
   const [isbn, setIsbn] = useState<string | null>(null);
   const [pages, setPages] = useState<number | null>(null);
   const [alreadyRead, setAlreadyRead] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
   const [nonce, setNonce] = useState(0);
   const [searchedFor, setSearchedFor] = useState('');
   const [lookup, setLookup] = useState<Lookup>({ kind: 'idle' });
@@ -44,6 +48,9 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
   useEffect(() => () => lookupCtrl.current?.abort(), []);
 
   const duplicate = findDuplicate(library, title, author, undefined, isbn);
+  const wished = findWish(library, title, author, undefined, isbn);
+  // En la lista de deseos no se mete lo que ya se tiene ni se repite un deseo.
+  const blocked = wish && Boolean(duplicate || wished);
   // Solo cuenta el título: rellenar el autor desde una portada no obliga a buscar de nuevo.
   const searched = (nonce > 0 || lookup.kind === 'found') && searchedFor === title.trim();
   const busy = lookup.kind === 'loading';
@@ -91,8 +98,8 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
   };
 
   const add = (again: boolean) => {
-    if (!title.trim() || busy || looksLikeIsbn(title)) return;
-    onAdd({ title, author, cover, alreadyRead, isbn, pages }, again);
+    if (!title.trim() || busy || blocked || looksLikeIsbn(title)) return;
+    onAdd(wish ? { title, author, cover, isbn, pages } : { title, author, cover, alreadyRead, isbn, pages, tags }, again);
   };
 
   const enter = () => {
@@ -126,7 +133,7 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
   const edition = lookup.kind === 'found' ? lookup.edition : null;
 
   return (
-    <Modal title="Añadir un libro" onClose={onClose} wide>
+    <Modal title={wish ? 'Añadir a mis deseos' : 'Añadir un libro'} onClose={onClose} wide>
       <form onSubmit={submit} onKeyDown={onKeyDown} className="form">
         {canScan && (
           <>
@@ -210,21 +217,34 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
           }}
         />
 
-        <fieldset className="segmented">
-          <legend>¿Lo has leído ya?</legend>
-          <label className={!alreadyRead ? 'is-on' : ''}>
-            <input type="radio" name="read" checked={!alreadyRead} onChange={() => setAlreadyRead(false)} />
-            Por leer · entra en el sorteo
-          </label>
-          <label className={alreadyRead ? 'is-on' : ''}>
-            <input type="radio" name="read" checked={alreadyRead} onChange={() => setAlreadyRead(true)} />
-            Ya lo he leído
-          </label>
-        </fieldset>
+        {wish ? (
+          <p className="muted small">Los deseos van aparte: no están en tu estantería ni entran en el sorteo hasta que los tengas.</p>
+        ) : (
+          <>
+            <TagInput value={tags} onChange={setTags} suggestions={allTags(library).map((t) => t.tag)} />
+
+            <fieldset className="segmented">
+              <legend>¿Lo has leído ya?</legend>
+              <label className={!alreadyRead ? 'is-on' : ''}>
+                <input type="radio" name="read" checked={!alreadyRead} onChange={() => setAlreadyRead(false)} />
+                Por leer · entra en el sorteo
+              </label>
+              <label className={alreadyRead ? 'is-on' : ''}>
+                <input type="radio" name="read" checked={alreadyRead} onChange={() => setAlreadyRead(true)} />
+                Ya lo he leído
+              </label>
+            </fieldset>
+          </>
+        )}
 
         {duplicate && (
           <p className="warn">
-            Ojo: ya tienes «{duplicate.title}» en tu estantería{isbn && duplicate.isbn === isbn ? ' (la misma edición)' : ''}.
+            {wish ? 'Ya' : 'Ojo: ya'} tienes «{duplicate.title}» en tu estantería{isbn && duplicate.isbn === isbn ? ' (la misma edición)' : ''}.
+          </p>
+        )}
+        {wished && !duplicate && (
+          <p className={wish ? 'warn' : 'note'}>
+            {wish ? `«${wished.title}» ya está en tu lista de deseos.` : `Estaba en tu lista de deseos: al añadirlo sale de ella ✨`}
           </p>
         )}
 
@@ -233,12 +253,12 @@ export function AddBook({ library, autoScan = false, onAdd, onClose }: Props) {
             Cancelar
           </button>
           {canScan && isbn && (
-            <button type="button" className="btn btn--soft" disabled={!title.trim() || busy} onClick={() => add(true)}>
+            <button type="button" className="btn btn--soft" disabled={!title.trim() || busy || blocked} onClick={() => add(true)}>
               Añadir y escanear otro
             </button>
           )}
-          <button type="button" className="btn btn--primary" disabled={!title.trim() || busy} onClick={() => add(false)}>
-            Añadir a mi estantería
+          <button type="button" className="btn btn--primary" disabled={!title.trim() || busy || blocked} onClick={() => add(false)}>
+            {wish ? 'Añadir a mis deseos' : 'Añadir a mi estantería'}
           </button>
         </div>
       </form>

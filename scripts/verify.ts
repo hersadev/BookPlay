@@ -6,6 +6,7 @@
  *   - puntuación y notas opcionales al cerrar
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
  *   - importación de copias rotas o con varios libros en lectura
+ *   - etiquetas, préstamos y lista de deseos
  * Uso: npm run verify
  */
 import {
@@ -18,6 +19,16 @@ import {
   setGoal,
   setProgress,
   yearStats,
+  addWish,
+  allTags,
+  giveBack,
+  gotWish,
+  lend,
+  lentBooks,
+  removeWish,
+  updateWish,
+  visibleWishes,
+  withAnyTag,
   backToPending,
   currentBook,
   draw,
@@ -236,6 +247,78 @@ ok(parseLibrary({ owner: 'Ana', books: [{ title: 'Viejo' }] }).books[0].isbn ===
   y = setGoal(y, 2027, null);
   ok(!('2027' in y.goals), 'se puede quitar el reto');
 }
+// --- Etiquetas ---
+let tagged = emptyLibrary('Ana');
+tagged = addBook(tagged, { title: 'El nombre del viento', tags: [' Fantasía ', 'fantasia', '#Regalos', '', 'x'.repeat(50)] }).library;
+const nv = tagged.books[0];
+ok(nv.tags.length === 3 && nv.tags[0] === 'Fantasía' && nv.tags[1] === 'Regalos', `las etiquetas se limpian y no se repiten (${nv.tags.join(', ')})`);
+ok(nv.tags[2].length === 30, 'las etiquetas largas se recortan');
+tagged = addBook(tagged, { title: 'Mistborn', tags: ['FANTASÍA', 'Firmados'] }).library;
+ok(tagged.books[0].tags[0] === 'Fantasía', 'una etiqueta existente conserva su grafía');
+tagged = addBook(tagged, { title: 'Sin etiquetas' }).library;
+ok(tagged.books[0].tags.length === 0, 'un libro sin etiquetas');
+ok(addBook(tagged, { title: 'Y', tags: Array.from({ length: 30 }, (_, i) => `t${i}`) }).book.tags.length === 12, 'como mucho 12 etiquetas');
+const tagList = allTags(tagged);
+ok(tagList.find((t) => t.tag === 'Fantasía')?.count === 2, 'allTags cuenta los libros de cada etiqueta');
+ok(tagList.map((t) => t.tag).join() === [...tagList.map((t) => t.tag)].sort((a, b) => a.localeCompare(b, 'es')).join(), 'allTags va en orden alfabético');
+ok(visibleBooks(tagged, 'todos', '', 'titulo', 'fantasia').length === 2, 'filtrar por etiqueta ignora tildes y mayúsculas');
+ok(visibleBooks(tagged, 'todos', 'firmados', 'titulo').length === 1, 'la búsqueda también mira las etiquetas');
+ok(withAnyTag(drawCandidates(tagged), ['Firmados', 'Regalos']).length === 2, 'sorteo solo entre etiquetas: vale cualquiera de ellas');
+ok(withAnyTag(drawCandidates(tagged), []).length === 3, 'sin etiquetas elegidas entran todos');
+const mist = tagged.books.find((b) => b.title === 'Mistborn')!;
+tagged = updateBook(tagged, mist.id, { tags: ['fantasía', 'Leídos en verano'] });
+ok(tagged.books.find((b) => b.id === mist.id)!.tags.join() === 'Fantasía,Leídos en verano', 'editar etiquetas respeta la grafía de otros libros');
+tagged = updateBook(tagged, nv.id, { tags: [] });
+tagged = updateBook(tagged, mist.id, { tags: ['FANTASÍA'] });
+ok(tagged.books.find((b) => b.id === mist.id)!.tags[0] === 'FANTASÍA', 'si nadie más la usa, se puede cambiar la grafía');
+ok(!allTags(tagged).some((t) => t.tag === 'Regalos'), 'una etiqueta sin libros desaparece');
+
+// --- Préstamos ---
+let lent = emptyLibrary('Ana');
+for (const title of ['Uno', 'Dos', 'Tres']) lent = addBook(lent, { title }).library;
+const [l3, l2, l1] = lent.books;
+throws(() => lend(lent, l1.id, '   '), 'un préstamo necesita a quién');
+throws(() => lend(lent, l1.id, 'Marta', new Date('nada')), 'un préstamo necesita una fecha válida');
+throws(() => giveBack(lent, l1.id), 'no se devuelve lo que no está prestado');
+lent = lend(lent, l1.id, '  Marta  ', new Date('2026-11-01T12:00:00Z'));
+lent = lend(lent, l2.id, 'Luis', new Date('2026-10-01T12:00:00Z'));
+const loanUno = lent.books.find((b) => b.id === l1.id)!.loan;
+ok(loanUno?.to === 'Marta' && loanUno.since === '2026-11-01T12:00:00.000Z', 'se apunta a quién y desde cuándo');
+ok(drawCandidates(lent).length === 1 && drawCandidates(lent)[0].id === l3.id, 'los prestados no entran en el sorteo');
+ok(stats(lent).lent === 2, 'las estadísticas cuentan los prestados');
+ok(visibleBooks(lent, 'prestados', '', 'titulo').length === 2, 'filtro de prestados');
+ok(lentBooks(lent)[0].id === l2.id, 'primero el que lleva más tiempo prestado');
+const reading = draw(lent).library;
+throws(() => lend(reading, l3.id, 'Marta'), 'no se presta el libro que se está leyendo');
+lent = giveBack(lent, l1.id);
+ok(lent.books.find((b) => b.id === l1.id)!.loan === null && drawCandidates(lent).length === 2, 'al devolverlo vuelve al sorteo');
+lent = lend(lent, l2.id, 'Luis');
+ok(lentBooks(lent).length === 1, 'prestar otra vez cambia el préstamo, no lo duplica');
+
+// --- Lista de deseos ---
+let wl = emptyLibrary('Ana');
+wl = addBook(wl, { title: 'Rebeca', author: 'Daphne du Maurier' }).library;
+throws(() => addWish(wl, { title: '  ' }), 'un deseo necesita título');
+throws(() => addWish(wl, { title: 'rebeca', author: 'Daphne du Maurier' }), 'no se desea lo que ya está en la estantería');
+const w1 = addWish(wl, { title: 'Circe', author: 'Madeline Miller', isbn: '978-84-08-17645-9', cover: 'javascript:x' });
+wl = w1.library;
+ok(w1.wish.isbn === '9788408176459' && w1.wish.cover === null, 'los deseos se limpian como los libros');
+throws(() => addWish(wl, { title: 'CIRCE' }), 'no se repite un deseo');
+wl = addWish(wl, { title: 'La canción de Aquiles', author: 'Madeline Miller' }).library;
+ok(wl.wishes.length === 2 && wl.books.length === 1, 'los deseos van aparte de la estantería');
+ok(drawCandidates(wl).length === 1 && stats(wl).total === 1, 'los deseos no entran en el sorteo ni en las cuentas');
+ok(visibleWishes(wl, 'aquiles').length === 1, 'buscar en los deseos');
+wl = updateWish(wl, w1.wish.id, { notes: 'La vi en la Casa del Libro', title: ' Circe ' });
+ok(wl.wishes.find((w) => w.id === w1.wish.id)!.notes === 'La vi en la Casa del Libro', 'editar un deseo');
+throws(() => updateWish(wl, w1.wish.id, { title: '' }), 'un deseo no se queda sin título');
+const got = gotWish(wl, w1.wish.id);
+ok(got.library.wishes.length === 1 && got.book.status === 'pendiente' && got.book.isbn === '9788408176459', '«ya lo tengo» lo pasa a la estantería por leer');
+ok(drawCandidates(got.library).some((b) => b.id === got.book.id), 'y entra en el sorteo');
+const bought = addBook(wl, { title: 'La canción de Aquiles', author: 'Madeline Miller' });
+ok(bought.fulfilled?.title === 'La canción de Aquiles' && bought.library.wishes.length === 1, 'añadir a la estantería un deseo lo quita de la lista');
+ok(addBook(wl, { title: 'Otro', isbn: '9788408176459' }).fulfilled?.id === w1.wish.id, 'el ISBN también cumple un deseo');
+wl = removeWish(wl, w1.wish.id);
+throws(() => removeWish(wl, w1.wish.id), 'no se borra un deseo que no existe');
 
 // --- Importación ---
 throws(() => parseLibrary(null), 'rechaza null');
@@ -266,6 +349,14 @@ const odd = parseLibrary({
 ok(JSON.stringify(odd.goals) === '{"2027":24}', 'retos raros se descartan');
 ok(odd.books[0].currentPage === 100 && odd.books[0].quotes.join('|') === 'hola', 'página y citas se normalizan al importar');
 ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(lib)))) === JSON.stringify(lib), 'exportar e importar da lo mismo');
+const full = { ...lent, books: tagged.books.concat(lent.books), wishes: wl.wishes };
+ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(full)))) === JSON.stringify(full), 'exportar e importar con etiquetas, préstamos y deseos');
+const old = parseLibrary({ owner: 'Ana', books: [{ title: 'Viejo', status: 'leyendo', loan: { to: 'Marta', since: '2026-01-01' } }, { title: 'Otro', tags: 'no', loan: { to: '' } }] });
+ok(old.wishes.length === 0 && old.books.every((b) => Array.isArray(b.tags)), 'copias antiguas sin etiquetas ni deseos se cargan');
+ok(old.books[0].loan === null, 'el libro en lectura no puede estar prestado');
+ok(old.books[1].loan === null && old.books[1].tags.length === 0, 'préstamos y etiquetas rotos se descartan');
+const wishIds = parseLibrary({ owner: 'Ana', books: [{ id: 'x', title: 'A' }], wishes: [{ id: 'x', title: 'B' }, { title: '' }, null] });
+ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no comparten id con los libros');
 
 if (failures) {
   console.error(`\n${failures} de ${checks} comprobaciones fallaron`);

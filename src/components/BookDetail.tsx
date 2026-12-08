@@ -1,14 +1,15 @@
-import { useState } from 'react';
-import { cleanPages, MAX_PAGES, type BookPatch } from '../engine/library';
+import { useId, useState } from 'react';
+import { cleanPages, daysSince, MAX_PAGES, type BookPatch } from '../engine/library';
 import type { Book, Outcome } from '../types';
 import { formatIsbn } from '../engine/isbn';
 import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
-import { formatDate, readingFor, STATUS_LABEL } from './format';
+import { formatDate, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
 import { Modal } from './Modal';
 import { Quotes } from './Quotes';
 import { ReadingProgress } from './ReadingProgress';
 import { Stars } from './Stars';
+import { TagInput } from './TagInput';
 
 interface Props {
   book: Book;
@@ -20,8 +21,16 @@ interface Props {
   onProgress: (page: number, pages?: number | null) => boolean;
   onAddQuote: (text: string) => boolean;
   onRemoveQuote: (index: number) => boolean;
+  onLend: (to: string, since: Date) => void;
+  onReturn: () => void;
+  /** Etiquetas que ya hay en la estantería. */
+  tagSuggestions: string[];
+  /** Gente a la que ya se le han prestado libros, para no escribir el nombre otra vez. */
+  borrowers: string[];
   onClose: () => void;
 }
+
+const sameTags = (a: string[], b: string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
 
 export function BookDetail({
   book,
@@ -33,6 +42,10 @@ export function BookDetail({
   onProgress,
   onAddQuote,
   onRemoveQuote,
+  onLend,
+  onReturn,
+  tagSuggestions,
+  borrowers,
   onClose,
 }: Props) {
   const [title, setTitle] = useState(book.title);
@@ -41,6 +54,7 @@ export function BookDetail({
   const [rating, setRating] = useState(book.rating);
   const [notes, setNotes] = useState(book.notes);
   const [pages, setPages] = useState(book.pages ? String(book.pages) : '');
+  const [tags, setTags] = useState(book.tags);
   const [nonce, setNonce] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -48,7 +62,13 @@ export function BookDetail({
   const pagesValue = pages.trim() ? cleanPages(Number(pages)) : null;
   const pagesOk = !pages.trim() || pagesValue !== null;
   const dirty =
-    title !== book.title || author !== book.author || cover !== book.cover || rating !== book.rating || notes !== book.notes || pagesValue !== book.pages;
+    title !== book.title ||
+    author !== book.author ||
+    cover !== book.cover ||
+    rating !== book.rating ||
+    notes !== book.notes ||
+    pagesValue !== book.pages ||
+    !sameTags(tags, book.tags);
 
   return (
     <Modal title={book.title} onClose={onClose} wide>
@@ -94,6 +114,10 @@ export function BookDetail({
             </span>
             <input type="number" inputMode="numeric" min={1} max={MAX_PAGES} value={pages} onChange={(e) => setPages(e.target.value)} aria-invalid={!pagesOk} />
           </label>
+
+          <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
+
+          {book.status !== 'leyendo' && <LoanBox book={book} borrowers={borrowers} onLend={onLend} onReturn={onReturn} />}
 
           {closed && (
             <>
@@ -157,11 +181,83 @@ export function BookDetail({
           type="button"
           className="btn btn--primary"
           disabled={!dirty || !title.trim() || !pagesOk}
-          onClick={() => onSave({ title, author, cover, rating, notes, pages: pagesValue })}
+          onClick={() => onSave({ title, author, cover, rating, notes, pages: pagesValue, tags })}
         >
           Guardar cambios
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** A quién se ha dejado el libro. Se guarda al momento, sin pasar por «Guardar cambios». */
+function LoanBox({ book, borrowers, onLend, onReturn }: Pick<Props, 'book' | 'borrowers' | 'onLend' | 'onReturn'>) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState('');
+  const [since, setSince] = useState(todayInput);
+  const list = useId();
+
+  if (book.loan) {
+    const long = daysSince(book.loan.since) >= LONG_LOAN_DAYS;
+    return (
+      <div className={`loan-box is-lent${long ? ' is-long' : ''}`}>
+        <p>
+          <span aria-hidden="true">🤝</span> Se lo has dejado a <strong>{book.loan.to}</strong>
+          <span className="muted small">
+            {' '}
+            el {formatDate(book.loan.since)} ({lentFor(book.loan.since)})
+          </span>
+        </p>
+        {book.status === 'pendiente' && <p className="muted small">Mientras no vuelva, no entra en el sorteo.</p>}
+        <button type="button" className="btn btn--soft btn--sm" onClick={onReturn}>
+          Ya me lo ha devuelto
+        </button>
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="btn btn--link loan-open" onClick={() => setOpen(true)}>
+        🤝 Lo he prestado
+      </button>
+    );
+  }
+
+  const lend = () => to.trim() && since && onLend(to, fromDateInput(since));
+  return (
+    <div className="loan-box">
+      <div className="loan-fields">
+        <label className="field">
+          <span>¿A quién?</span>
+          <input
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), lend())}
+            list={list}
+            maxLength={40}
+            placeholder="Ej.: Marta"
+            autoFocus
+          />
+          <datalist id={list}>
+            {borrowers.map((b) => (
+              <option key={b} value={b} />
+            ))}
+          </datalist>
+        </label>
+        <label className="field">
+          <span>Desde</span>
+          <input type="date" value={since} max={todayInput()} onChange={(e) => setSince(e.target.value)} />
+        </label>
+      </div>
+      <div className="loan-actions">
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
+          Cancelar
+        </button>
+        <button type="button" className="btn btn--primary btn--sm" disabled={!to.trim() || !since} onClick={lend}>
+          Apuntar préstamo
+        </button>
+      </div>
+    </div>
   );
 }

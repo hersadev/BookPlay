@@ -614,6 +614,267 @@ p {
   color: #15803d;
 }
 
+/* ---------- Estantería / lista de deseos ---------- */
+.views {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1.2rem;
+  padding: 0.3rem;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.view-tab {
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.view-tab.is-on {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.view-count {
+  font-size: 0.75rem;
+  background: var(--bg-2);
+  color: var(--plum);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+}
+
+.wish-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.book--deseo .cover {
+  outline: 2px dashed rgba(236, 72, 153, 0.45);
+  outline-offset: 3px;
+}
+
+.pill--deseo { background: var(--rose-soft); color: #be185d; }
+
+.detail-hint {
+  align-self: center;
+}
+
+/* ---------- Etiquetas ---------- */
+.chips--wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.chips--tags {
+  flex: 1 0 100%;
+  align-items: center;
+}
+
+.chips-label {
+  flex: none;
+  padding: 0 0.1rem 0 0.2rem;
+}
+
+.chip--tag {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+  background: var(--lilac-soft);
+  color: #5b21b6;
+  box-shadow: none;
+}
+
+.chip--tag.is-on {
+  background: #7c3aed;
+  color: #fff;
+}
+
+.chip-count {
+  opacity: 0.6;
+  font-weight: 700;
+  margin-left: 0.15rem;
+}
+
+.tag-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 0.4rem;
+  background: #fffbfd;
+}
+
+.tag-box:focus-within {
+  border-color: var(--rose-2);
+  box-shadow: 0 0 0 4px rgba(244, 114, 182, 0.15);
+}
+
+.field .tag-box input,
+.field .tag-box input:focus {
+  flex: 1 1 120px;
+  min-width: 0;
+  border: 0;
+  padding: 0.3rem 0.4rem;
+  background: none;
+  box-shadow: none;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  background: var(--lilac-soft);
+  color: #5b21b6;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.25rem 0.35rem 0.25rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.tag-chip button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 1rem;
+  line-height: 1;
+  color: inherit;
+}
+
+.tag-chip button:hover {
+  background: rgba(124, 58, 237, 0.15);
+}
+
+.tag-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tag-chip--add {
+  padding: 0.25rem 0.75rem;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px #ddd6fe;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tag-chip--add:hover {
+  background: var(--lilac-soft);
+}
+
+.draw-tags {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+.note {
+  background: var(--lilac-soft);
+  color: #5b21b6;
+  padding: 0.6rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+/* ---------- Préstamos ---------- */
+.book.is-lent .cover {
+  filter: saturate(0.55) opacity(0.72);
+}
+
+.loan {
+  position: absolute;
+  top: 10px;
+  right: -6px;
+  max-width: calc(100% + 2px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: var(--lilac);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 0.25rem 0.6rem 0.28rem;
+  border-radius: 999px 4px 4px 999px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loan small {
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.loan--long {
+  background: #f59e0b;
+  animation: nudge 2.4s ease-in-out infinite;
+}
+
+@keyframes nudge {
+  0%, 85%, 100% { rotate: 0deg; }
+  90% { rotate: -4deg; }
+  95% { rotate: 3deg; }
+}
+
+.loan-open {
+  align-self: flex-start;
+}
+
+.loan-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background: #faf5ff;
+  box-shadow: inset 0 0 0 2px #ddd6fe;
+}
+
+.loan-box.is-lent > .btn {
+  align-self: flex-start;
+}
+
+.loan-box.is-long {
+  background: #fffbeb;
+  box-shadow: inset 0 0 0 2px #fcd34d;
+}
+
+.loan-fields {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem;
+}
+
+.loan-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 /* ---------- Portadas ---------- */
 .cover {
   display: block;
@@ -2114,6 +2375,21 @@ p {
   }
 
   .detail {
+    grid-template-columns: 1fr;
+  }
+
+  .views {
+    width: 100%;
+  }
+
+  .view-tab {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    padding: 0.55rem 0.6rem;
+  }
+
+  .loan-fields {
     grid-template-columns: 1fr;
   }
 

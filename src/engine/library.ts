@@ -4,7 +4,7 @@
  * La regla central: solo puede haber un libro «leyendo» a la vez, y solo se llega a ese
  * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
  */
-import type { Book, Library, Outcome, Review, Status } from '../types';
+import type { Book, Library, Loan, Outcome, Review, Status, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -18,6 +18,8 @@ export const MAX_QUOTE = 1000;
 export const MAX_QUOTES = 200;
 export const MAX_PAGES = 99_999;
 export const MAX_GOAL = 999;
+export const MAX_TAG = 30;
+export const MAX_TAGS = 12;
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -61,7 +63,7 @@ export function cleanRating(r: unknown): number | null {
 export function emptyLibrary(owner: string): Library {
   const name = cleanName(owner);
   if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
-  return { version: 1, owner: name, books: [], goals: {} };
+  return { version: 1, owner: name, books: [], goals: {}, wishes: [] };
 }
 
 export function rename(lib: Library, owner: string): Library {
@@ -80,8 +82,10 @@ export function fold(s: string): string {
     .trim();
 }
 
-export function findDuplicate(lib: Library, title: string, author = '', exceptId?: string, isbn?: string | null): Book | undefined {
-  const others = lib.books.filter((b) => b.id !== exceptId);
+type Findable = { id: string; title: string; author: string; isbn: string | null };
+
+function findSame<T extends Findable>(items: T[], title: string, author = '', exceptId?: string, isbn?: string | null): T | undefined {
+  const others = items.filter((b) => b.id !== exceptId);
   // Mismo ISBN: es la misma edición, aunque el título esté escrito distinto.
   const byIsbn = isbn ? others.find((b) => b.isbn === isbn) : undefined;
   if (byIsbn) return byIsbn;
@@ -91,6 +95,66 @@ export function findDuplicate(lib: Library, title: string, author = '', exceptId
   return others.find((b) => fold(b.title) === t && (!a || !b.author || fold(b.author) === a));
 }
 
+export function findDuplicate(lib: Library, title: string, author = '', exceptId?: string, isbn?: string | null): Book | undefined {
+  return findSame(lib.books, title, author, exceptId, isbn);
+}
+
+/** Busca el mismo libro en la lista de deseos. */
+export function findWish(lib: Library, title: string, author = '', exceptId?: string, isbn?: string | null): Wish | undefined {
+  return findSame(lib.wishes, title, author, exceptId, isbn);
+}
+
+// ---------- Etiquetas ----------
+
+/** Todas las etiquetas en uso, en orden alfabético y con cuántos libros tiene cada una. */
+export function allTags(lib: Library): { tag: string; count: number }[] {
+  const byKey = new Map<string, { tag: string; count: number }>();
+  for (const b of lib.books) {
+    for (const tag of b.tags) {
+      const k = fold(tag);
+      const entry = byKey.get(k);
+      if (entry) entry.count++;
+      else byKey.set(k, { tag, count: 1 });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'es', { sensitivity: 'base' }));
+}
+
+/**
+ * Limpia una lista de etiquetas: sin vacías ni repetidas, y con la grafía que ya se usa en la
+ * estantería («fantasía» se guarda como «Fantasía» si ya existía así).
+ */
+export function cleanTags(tags: unknown, known: string[] = []): string[] {
+  if (!Array.isArray(tags)) return [];
+  const canonical = new Map(known.map((t) => [fold(t), t]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of tags) {
+    const tag = cleanText(raw, MAX_TAG).replace(/^#+/, '').trim();
+    const k = fold(tag);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(canonical.get(k) ?? tag);
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}
+
+export function hasTag(book: Book, tag: string): boolean {
+  const k = fold(tag);
+  return book.tags.some((t) => fold(t) === k);
+}
+
+/** Libros que llevan alguna de las etiquetas; sin etiquetas elegidas, todos. */
+export function withAnyTag(books: Book[], tags: Iterable<string>): Book[] {
+  const keys = new Set([...tags].map(fold));
+  if (keys.size === 0) return books;
+  return books.filter((b) => b.tags.some((t) => keys.has(fold(t))));
+}
+
+const knownTags = (lib: Library, exceptId?: string) =>
+  allTags({ ...lib, books: lib.books.filter((b) => b.id !== exceptId) }).map((t) => t.tag);
+
 export interface NewBook {
   title: string;
   author?: string;
@@ -99,9 +163,14 @@ export interface NewBook {
   pages?: number | null;
   /** Si ya lo había leído antes de meterlo en la app: entra como terminado y no se sortea. */
   alreadyRead?: boolean;
+  tags?: string[];
 }
 
-export function addBook(lib: Library, input: NewBook, now = new Date()): { library: Library; book: Book } {
+/**
+ * Mete un libro en la estantería. Si estaba en la lista de deseos, sale de ella
+ * (se devuelve en `fulfilled` para poder contarlo).
+ */
+export function addBook(lib: Library, input: NewBook, now = new Date()): { library: Library; book: Book; fulfilled?: Wish } {
   const title = cleanText(input.title, MAX_TITLE);
   if (!title) throw new LibraryError('Escribe el título del libro.');
   const at = now.toISOString();
@@ -120,8 +189,12 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     rating: null,
     notes: '',
     quotes: [],
+    tags: cleanTags(input.tags, knownTags(lib)),
+    loan: null,
   };
-  return { library: { ...lib, books: [book, ...lib.books] }, book };
+  const fulfilled = findWish(lib, book.title, book.author, undefined, book.isbn);
+  const wishes = fulfilled ? lib.wishes.filter((w) => w.id !== fulfilled.id) : lib.wishes;
+  return { library: { ...lib, books: [book, ...lib.books], wishes }, book, fulfilled };
 }
 
 /** Número de páginas válido (entero entre 1 y MAX_PAGES) o `null`. */
@@ -174,6 +247,7 @@ export interface BookPatch {
   currentPage?: number | null;
   rating?: number | null;
   notes?: string;
+  tags?: string[];
 }
 
 /** Cambia datos del libro. El estado no se toca aquí: tiene sus propias reglas. */
@@ -192,6 +266,7 @@ export function updateBook(lib: Library, id: string, patch: BookPatch): Library 
   if (patch.pages !== undefined) next.pages = cleanPages(patch.pages);
   if (patch.currentPage !== undefined) next.currentPage = patch.currentPage;
   next.currentPage = cleanCurrentPage(next.currentPage, next.pages);
+  if (patch.tags !== undefined) next.tags = cleanTags(patch.tags, knownTags(lib, id));
   return replace(lib, next);
 }
 
@@ -258,9 +333,9 @@ export function currentBook(lib: Library): Book | undefined {
   return lib.books.find((b) => b.status === 'leyendo');
 }
 
-/** Libros que pueden salir en el sorteo: los que están por leer. */
+/** Libros que pueden salir en el sorteo: los que están por leer y en casa (no prestados). */
 export function drawCandidates(lib: Library): Book[] {
-  return lib.books.filter((b) => b.status === 'pendiente');
+  return lib.books.filter((b) => b.status === 'pendiente' && !b.loan);
 }
 
 /**
@@ -320,21 +395,119 @@ export function backToPending(lib: Library, id: string): Library {
   return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null, currentPage: null });
 }
 
+// ---------- Préstamos ----------
+
+/** Apunta a quién se ha dejado el libro y desde cuándo. */
+export function lend(lib: Library, id: string, to: string, since = new Date()): Library {
+  const book = getBook(lib, id);
+  if (book.status === 'leyendo') throw new LibraryError('No puedes prestar el libro que estás leyendo. Termínalo o déjalo antes.');
+  const name = cleanName(to);
+  if (!name) throw new LibraryError('Escribe a quién se lo has dejado.');
+  if (Number.isNaN(since.getTime())) throw new LibraryError('La fecha del préstamo no es válida.');
+  return replace(lib, { ...book, loan: { to: name, since: since.toISOString() } });
+}
+
+/** Te lo han devuelto: vuelve a estar en casa (y, si estaba por leer, en el sorteo). */
+export function giveBack(lib: Library, id: string): Library {
+  const book = getBook(lib, id);
+  if (!book.loan) throw new LibraryError('Ese libro no está prestado.');
+  return replace(lib, { ...book, loan: null });
+}
+
+/** Libros prestados, del que lleva más tiempo fuera al más reciente. */
+export function lentBooks(lib: Library): Book[] {
+  return lib.books.filter((b) => b.loan).sort((a, b) => a.loan!.since.localeCompare(b.loan!.since));
+}
+
+function cleanLoan(l: unknown): Loan | null {
+  if (!l || typeof l !== 'object') return null;
+  const r = l as Record<string, unknown>;
+  const to = cleanName(r.to);
+  const since = typeof r.since === 'string' && !Number.isNaN(Date.parse(r.since)) ? r.since : null;
+  return to && since ? { to, since } : null;
+}
+
+// ---------- Lista de deseos ----------
+
+export function addWish(lib: Library, input: NewBook, now = new Date()): { library: Library; wish: Wish } {
+  const title = cleanText(input.title, MAX_TITLE);
+  if (!title) throw new LibraryError('Escribe el título del libro.');
+  const author = cleanText(input.author, MAX_TITLE);
+  const isbn = normalizeIsbn(input.isbn);
+  const owned = findDuplicate(lib, title, author, undefined, isbn);
+  if (owned) throw new LibraryError(`«${owned.title}» ya está en tu estantería.`);
+  const repeated = findWish(lib, title, author, undefined, isbn);
+  if (repeated) throw new LibraryError(`«${repeated.title}» ya está en tu lista de deseos.`);
+  const wish: Wish = {
+    id: newId(),
+    title,
+    author,
+    cover: cleanCover(input.cover),
+    isbn,
+    pages: cleanPages(input.pages),
+    addedAt: now.toISOString(),
+    notes: '',
+  };
+  return { library: { ...lib, wishes: [wish, ...lib.wishes] }, wish };
+}
+
+function getWish(lib: Library, id: string): Wish {
+  const wish = lib.wishes.find((w) => w.id === id);
+  if (!wish) throw new LibraryError('Ese libro ya no está en tu lista de deseos.');
+  return wish;
+}
+
+export type WishPatch = Pick<BookPatch, 'title' | 'author' | 'cover' | 'notes'>;
+
+export function updateWish(lib: Library, id: string, patch: WishPatch): Library {
+  const next: Wish = { ...getWish(lib, id) };
+  if (patch.title !== undefined) {
+    const title = cleanText(patch.title, MAX_TITLE);
+    if (!title) throw new LibraryError('El título no puede quedar vacío.');
+    next.title = title;
+  }
+  if (patch.author !== undefined) next.author = cleanText(patch.author, MAX_TITLE);
+  if (patch.cover !== undefined) next.cover = cleanCover(patch.cover);
+  if (patch.notes !== undefined) next.notes = cleanNotes(patch.notes);
+  return { ...lib, wishes: lib.wishes.map((w) => (w.id === id ? next : w)) };
+}
+
+export function removeWish(lib: Library, id: string): Library {
+  getWish(lib, id);
+  return { ...lib, wishes: lib.wishes.filter((w) => w.id !== id) };
+}
+
+/** ¡Ya lo tienes! Sale de la lista de deseos y entra en la estantería como «por leer». */
+export function gotWish(lib: Library, id: string, now = new Date()): { library: Library; book: Book } {
+  const wish = getWish(lib, id);
+  const rest = { ...lib, wishes: lib.wishes.filter((w) => w.id !== id) };
+  const { library, book } = addBook(rest, wish, now);
+  return { library, book };
+}
+
+export function visibleWishes(lib: Library, query: string): Wish[] {
+  const q = fold(query);
+  return lib.wishes.filter((w) => !q || fold(`${w.title} ${w.author}`).includes(q));
+}
+
 export interface Stats {
   total: number;
   pendiente: number;
   leyendo: number;
   terminado: number;
   abandonado: number;
+  /** Prestados ahora mismo. */
+  lent: number;
   average: number | null;
 }
 
 export function stats(lib: Library): Stats {
-  const s: Stats = { total: lib.books.length, pendiente: 0, leyendo: 0, terminado: 0, abandonado: 0, average: null };
+  const s: Stats = { total: lib.books.length, pendiente: 0, leyendo: 0, terminado: 0, abandonado: 0, lent: 0, average: null };
   let sum = 0;
   let rated = 0;
   for (const b of lib.books) {
     s[b.status]++;
+    if (b.loan) s.lent++;
     if (b.status === 'terminado' && b.rating) {
       sum += b.rating;
       rated++;
@@ -445,13 +618,22 @@ export function goalPace(goal: number, done: number, year: number, now = new Dat
   return Math.round((done - (goal * (today - start)) / (end - start)) * 10) / 10;
 }
 
-export type Filter = 'todos' | Status;
+export type Filter = 'todos' | Status | 'prestados';
 export type Sort = 'recientes' | 'titulo' | 'autor' | 'puntuacion';
 
-export function visibleBooks(lib: Library, filter: Filter, query: string, sort: Sort): Book[] {
+function passes(b: Book, filter: Filter): boolean {
+  if (filter === 'todos') return true;
+  if (filter === 'prestados') return b.loan !== null;
+  return b.status === filter;
+}
+
+export function visibleBooks(lib: Library, filter: Filter, query: string, sort: Sort, tag: string | null = null): Book[] {
   const q = fold(query);
   const list = lib.books.filter(
-    (b) => (filter === 'todos' || b.status === filter) && (!q || fold(`${b.title} ${b.author}`).includes(q)),
+    (b) =>
+      passes(b, filter) &&
+      (!tag || hasTag(b, tag)) &&
+      (!q || fold(`${b.title} ${b.author} ${b.tags.join(' ')}`).includes(q)),
   );
   const byText = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' });
   switch (sort) {
@@ -485,6 +667,7 @@ export function parseLibrary(data: unknown): Library {
 
   const seen = new Set<string>();
   const books: Book[] = [];
+  const tagSpelling: string[] = [];
   for (const item of raw.books) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
@@ -510,7 +693,10 @@ export function parseLibrary(data: unknown): Library {
       rating: cleanRating(r.rating),
       notes: cleanNotes(r.notes),
       quotes: cleanQuotes(r.quotes),
+      tags: cleanTags(r.tags, tagSpelling),
+      loan: status === 'leyendo' ? null : cleanLoan(r.loan),
     });
+    tagSpelling.push(...books.at(-1)!.tags);
   }
 
   // Nunca más de un libro en lectura: se queda el que empezó más tarde.
@@ -522,5 +708,30 @@ export function parseLibrary(data: unknown): Library {
       b.startedAt = null;
     }
   }
-  return { version: 1, owner, books, goals: cleanGoals(raw.goals) };
+  return { version: 1, owner, books, goals: cleanGoals(raw.goals), wishes: parseWishes(raw.wishes, seen) };
+}
+
+function parseWishes(data: unknown, seen: Set<string>): Wish[] {
+  if (!Array.isArray(data)) return [];
+  const wishes: Wish[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const title = cleanText(r.title, MAX_TITLE);
+    if (!title) continue;
+    let id = typeof r.id === 'string' && r.id ? r.id : newId();
+    if (seen.has(id)) id = newId();
+    seen.add(id);
+    wishes.push({
+      id,
+      title,
+      author: cleanText(r.author, MAX_TITLE),
+      cover: cleanCover(r.cover),
+      isbn: normalizeIsbn(r.isbn),
+      pages: cleanPages(r.pages),
+      addedAt: typeof r.addedAt === 'string' && !Number.isNaN(Date.parse(r.addedAt)) ? r.addedAt : new Date().toISOString(),
+      notes: cleanNotes(r.notes),
+    });
+  }
+  return wishes;
 }

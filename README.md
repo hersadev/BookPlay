@@ -28,7 +28,15 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   por delante o por detrás del ritmo.
 - **Resumen del año.** Una tarjeta de 1080 × 1920 (historia de Instagram) con tus lecturas del año,
   tu mejor puntuado y cuántos abandonaste, para compartir desde el móvil o descargar.
-- Filtros (por leer, leyendo, leídos, abandonados), búsqueda y orden por título, autor o puntuación.
+- **Etiquetas propias** («Fantasía», «Regalos», «Firmados»…) al añadir o editar un libro. Se filtra
+  la estantería por ellas y en el sorteo se puede elegir «solo de» una o varias etiquetas.
+- **Libros prestados.** Apuntas a quién se lo dejaste y desde cuándo; la portada lleva un aviso con
+  el nombre, que se vuelve naranja pasado un mes. Mientras está fuera no entra en el sorteo.
+- **Lista de deseos**, aparte de la estantería y fuera del sorteo, con notas (quién te lo
+  recomendó, dónde lo viste…). Con «¡Ya lo tengo!» pasa a la estantería; si lo añades o escaneas
+  directamente, también sale de la lista.
+- Filtros (por leer, leyendo, leídos, abandonados, prestados), búsqueda por título, autor o
+  etiqueta y orden por título, autor o puntuación.
 - **Se instala como app** en el móvil (Android y iPhone) y en el ordenador, y funciona sin
   conexión: guarda la app y las portadas que ya has visto. En el móvil sale un aviso para
   instalarla; también está en el menú ⋯.
@@ -48,7 +56,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura

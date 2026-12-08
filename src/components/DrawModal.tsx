@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { fold, withAnyTag } from '../engine/library';
 import type { Book } from '../types';
 import { Cover } from './Cover';
 import { plural } from './format';
@@ -6,6 +7,8 @@ import { Modal } from './Modal';
 
 interface Props {
   candidates: Book[];
+  /** Libros por leer que ahora están prestados (no entran). */
+  lent: number;
   /** Hace el sorteo de verdad (y lo guarda); devuelve el libro elegido o null si falla. */
   onDraw: (excluded: string[]) => Book | null;
   onClose: () => void;
@@ -15,11 +18,22 @@ type Phase = { kind: 'choose' } | { kind: 'spin'; pick: Book; pool: Book[] } | {
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function DrawModal({ candidates, onDraw, onClose }: Props) {
+/** Etiquetas de los candidatos, sin repetir y en orden alfabético. */
+function tagsOf(books: Book[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const b of books) for (const t of b.tags) if (!byKey.has(fold(t))) byKey.set(fold(t), t);
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+
+export function DrawModal({ candidates, lent, onDraw, onClose }: Props) {
   // Cada sorteo empieza con todos dentro; los que se dejan fuera solo cuentan para esta vez.
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+  // Si se eligen etiquetas, solo entran los libros que tengan alguna de ellas.
+  const [only, setOnly] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
-  const included = candidates.filter((b) => !excluded.has(b.id));
+  const tags = tagsOf(candidates);
+  const pool = withAnyTag(candidates, only);
+  const included = pool.filter((b) => !excluded.has(b.id));
 
   const toggle = (id: string) =>
     setExcluded((prev) => {
@@ -29,8 +43,11 @@ export function DrawModal({ candidates, onDraw, onClose }: Props) {
       return next;
     });
 
+  const toggleTag = (tag: string) => setOnly((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+
   const start = () => {
-    const pick = onDraw([...excluded]);
+    const inside = new Set(included.map((b) => b.id));
+    const pick = onDraw(candidates.filter((b) => !inside.has(b.id)).map((b) => b.id));
     if (!pick) return;
     if (included.length < 2 || reducedMotion()) setPhase({ kind: 'done', pick });
     else setPhase({ kind: 'spin', pick, pool: included });
@@ -44,16 +61,33 @@ export function DrawModal({ candidates, onDraw, onClose }: Props) {
             Entran en el sorteo <strong>{included.length}</strong> de {plural(candidates.length, 'libro', 'libros')} por leer. Toca un libro para dejarlo fuera
             esta vez.
           </p>
+          {lent > 0 && (
+            <p className="muted small">
+              {lent === 1 ? 'Hay 1 libro prestado que no entra' : `Hay ${lent} libros prestados que no entran`} hasta que te lo devuelvan.
+            </p>
+          )}
+          {tags.length > 0 && (
+            <div className="draw-tags">
+              <span className="small">Solo de:</span>
+              <div className="chips chips--wrap">
+                {tags.map((t) => (
+                  <button key={t} type="button" className={`chip chip--tag${only.includes(t) ? ' is-on' : ''}`} aria-pressed={only.includes(t)} onClick={() => toggleTag(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="draw-tools">
             <button type="button" className="btn btn--link" onClick={() => setExcluded(new Set())}>
               Meter todos
             </button>
-            <button type="button" className="btn btn--link" onClick={() => setExcluded(new Set(candidates.map((b) => b.id)))}>
+            <button type="button" className="btn btn--link" onClick={() => setExcluded(new Set(pool.map((b) => b.id)))}>
               Sacar todos
             </button>
           </div>
           <ul className="draw-list">
-            {candidates.map((b) => {
+            {pool.map((b) => {
               const out = excluded.has(b.id);
               return (
                 <li key={b.id}>
