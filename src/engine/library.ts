@@ -20,6 +20,7 @@ export const MAX_PAGES = 99_999;
 export const MAX_GOAL = 999;
 export const MAX_TAG = 30;
 export const MAX_TAGS = 12;
+export const MAX_SYNOPSIS = 3000;
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -52,6 +53,24 @@ export function cleanName(s: unknown): string {
 
 function cleanNotes(s: unknown): string {
   return typeof s === 'string' ? s.trim().slice(0, MAX_NOTES) : '';
+}
+
+/** Sinopsis en texto plano: sin espacios de sobra ni más de una línea en blanco seguida. */
+export function cleanSynopsis(s: unknown): string {
+  if (typeof s !== 'string') return '';
+  return s
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, MAX_SYNOPSIS)
+    .trim();
+}
+
+/** Año de publicación razonable (de 1 al año que viene) o `null`. */
+export function cleanYear(y: unknown, now = new Date()): number | null {
+  return typeof y === 'number' && Number.isInteger(y) && y > 0 && y <= now.getFullYear() + 1 ? y : null;
 }
 
 export function cleanRating(r: unknown): number | null {
@@ -161,6 +180,8 @@ export interface NewBook {
   cover?: string | null;
   isbn?: string | null;
   pages?: number | null;
+  year?: number | null;
+  synopsis?: string;
   /** Si ya lo había leído antes de meterlo en la app: entra como terminado y no se sortea. */
   alreadyRead?: boolean;
   tags?: string[];
@@ -181,6 +202,8 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     cover: cleanCover(input.cover),
     isbn: normalizeIsbn(input.isbn),
     pages: cleanPages(input.pages),
+    year: cleanYear(input.year, now),
+    synopsis: cleanSynopsis(input.synopsis),
     currentPage: null,
     status: input.alreadyRead ? 'terminado' : 'pendiente',
     addedAt: at,
@@ -244,6 +267,8 @@ export interface BookPatch {
   author?: string;
   cover?: string | null;
   pages?: number | null;
+  year?: number | null;
+  synopsis?: string;
   currentPage?: number | null;
   rating?: number | null;
   notes?: string;
@@ -264,6 +289,8 @@ export function updateBook(lib: Library, id: string, patch: BookPatch): Library 
   if (patch.rating !== undefined) next.rating = cleanRating(patch.rating);
   if (patch.notes !== undefined) next.notes = cleanNotes(patch.notes);
   if (patch.pages !== undefined) next.pages = cleanPages(patch.pages);
+  if (patch.year !== undefined) next.year = cleanYear(patch.year);
+  if (patch.synopsis !== undefined) next.synopsis = cleanSynopsis(patch.synopsis);
   if (patch.currentPage !== undefined) next.currentPage = patch.currentPage;
   next.currentPage = cleanCurrentPage(next.currentPage, next.pages);
   if (patch.tags !== undefined) next.tags = cleanTags(patch.tags, knownTags(lib, id));
@@ -464,6 +491,8 @@ export function addWish(lib: Library, input: NewBook, now = new Date()): { libra
     cover: cleanCover(input.cover),
     isbn,
     pages: cleanPages(input.pages),
+    year: cleanYear(input.year, now),
+    synopsis: cleanSynopsis(input.synopsis),
     addedAt: now.toISOString(),
     notes: '',
   };
@@ -476,7 +505,7 @@ function getWish(lib: Library, id: string): Wish {
   return wish;
 }
 
-export type WishPatch = Pick<BookPatch, 'title' | 'author' | 'cover' | 'notes'>;
+export type WishPatch = Pick<BookPatch, 'title' | 'author' | 'cover' | 'notes' | 'pages' | 'year' | 'synopsis'>;
 
 export function updateWish(lib: Library, id: string, patch: WishPatch): Library {
   const next: Wish = { ...getWish(lib, id) };
@@ -488,6 +517,9 @@ export function updateWish(lib: Library, id: string, patch: WishPatch): Library 
   if (patch.author !== undefined) next.author = cleanText(patch.author, MAX_TITLE);
   if (patch.cover !== undefined) next.cover = cleanCover(patch.cover);
   if (patch.notes !== undefined) next.notes = cleanNotes(patch.notes);
+  if (patch.pages !== undefined) next.pages = cleanPages(patch.pages);
+  if (patch.year !== undefined) next.year = cleanYear(patch.year);
+  if (patch.synopsis !== undefined) next.synopsis = cleanSynopsis(patch.synopsis);
   return { ...lib, wishes: lib.wishes.map((w) => (w.id === id ? next : w)) };
 }
 
@@ -704,6 +736,8 @@ export function parseLibrary(data: unknown): Library {
       cover: cleanCover(r.cover),
       isbn: normalizeIsbn(r.isbn),
       pages: cleanPages(r.pages),
+      year: cleanYear(r.year),
+      synopsis: cleanSynopsis(r.synopsis),
       currentPage: cleanCurrentPage(r.currentPage, cleanPages(r.pages)),
       status,
       addedAt: date(r.addedAt) ?? new Date().toISOString(),
@@ -748,6 +782,8 @@ function parseWishes(data: unknown, seen: Set<string>): Wish[] {
       cover: cleanCover(r.cover),
       isbn: normalizeIsbn(r.isbn),
       pages: cleanPages(r.pages),
+      year: cleanYear(r.year),
+      synopsis: cleanSynopsis(r.synopsis),
       addedAt: typeof r.addedAt === 'string' && !Number.isNaN(Date.parse(r.addedAt)) ? r.addedAt : new Date().toISOString(),
       notes: cleanNotes(r.notes),
     });

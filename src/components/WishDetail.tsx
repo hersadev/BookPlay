@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { formatIsbn } from '../engine/isbn';
 import type { WishPatch } from '../engine/library';
 import type { Wish } from '../types';
+import { BookFacts, factsOf, readFacts } from './BookFacts';
 import { Cover } from './Cover';
+import { FillButton } from './FillButton';
 import { CoverPicker } from './CoverPicker';
 import { formatDate } from './format';
 import { Modal } from './Modal';
@@ -21,10 +23,21 @@ export function WishDetail({ wish, onSave, onGot, onRemove, onClose }: Props) {
   const [author, setAuthor] = useState(wish.author);
   const [cover, setCover] = useState(wish.cover);
   const [notes, setNotes] = useState(wish.notes);
+  const [facts, setFacts] = useState(() => factsOf(wish));
   const [nonce, setNonce] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const dirty = title !== wish.title || author !== wish.author || cover !== wish.cover || notes !== wish.notes;
+  const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
+  const dirty =
+    title !== wish.title ||
+    author !== wish.author ||
+    cover !== wish.cover ||
+    notes !== wish.notes ||
+    pages !== wish.pages ||
+    year !== wish.year ||
+    synopsis.trim() !== wish.synopsis;
+  const patch: WishPatch = { title, author, cover, notes, pages, year, synopsis };
+  const valid = Boolean(title.trim()) && pagesOk && yearOk;
 
   return (
     <Modal title={wish.title} onClose={onClose} wide>
@@ -41,11 +54,7 @@ export function WishDetail({ wish, onSave, onGot, onRemove, onClose }: Props) {
             <span className="pill pill--deseo">En tu lista de deseos</span>
             <span className="muted">Desde el {formatDate(wish.addedAt)}</span>
           </p>
-          {(wish.isbn || wish.pages) && (
-            <p className="muted small">
-              {[wish.isbn && `ISBN ${formatIsbn(wish.isbn)}`, wish.pages && `${wish.pages} páginas`].filter(Boolean).join(' · ')}
-            </p>
-          )}
+          {wish.isbn && <p className="muted small">ISBN {formatIsbn(wish.isbn)}</p>}
 
           <label className="field">
             <span>Título</span>
@@ -55,6 +64,8 @@ export function WishDetail({ wish, onSave, onGot, onRemove, onClose }: Props) {
             <span>Autor/a</span>
             <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={200} />
           </label>
+          <BookFacts value={facts} onChange={(field, v) => setFacts((f) => ({ ...f, [field]: v }))} />
+          <FillButton query={{ title, author, isbn: wish.isbn }} facts={facts} cover={cover} onFill={(f, c) => (setFacts(f), c !== undefined && setCover(c))} />
           <label className="field">
             <span>Notas</span>
             <textarea
@@ -71,7 +82,7 @@ export function WishDetail({ wish, onSave, onGot, onRemove, onClose }: Props) {
       <CoverPicker title={title} author={author} value={cover} searchNonce={nonce} onPick={(c) => setCover(c)} />
 
       <div className="detail-status">
-        <button type="button" className="btn btn--primary" disabled={!title.trim()} onClick={() => onGot({ title, author, cover, notes })}>
+        <button type="button" className="btn btn--primary" disabled={!valid} onClick={() => onGot(patch)}>
           🎁 ¡Ya lo tengo!
         </button>
         <span className="muted small detail-hint">Pasa a tu estantería como «por leer» y entra en el sorteo.</span>
@@ -93,7 +104,7 @@ export function WishDetail({ wish, onSave, onGot, onRemove, onClose }: Props) {
             Quitar de la lista
           </button>
         )}
-        <button type="button" className="btn btn--soft" disabled={!dirty || !title.trim()} onClick={() => onSave({ title, author, cover, notes })}>
+        <button type="button" className="btn btn--soft" disabled={!dirty || !valid} onClick={() => onSave(patch)}>
           Guardar cambios
         </button>
       </div>

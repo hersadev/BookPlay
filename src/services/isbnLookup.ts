@@ -1,7 +1,8 @@
 /**
  * Datos de una edición a partir de su ISBN: Open Library primero (sin clave, con CORS)
- * y Google Books de apoyo.
+ * y Google Books de apoyo, también para rellenar lo que a Open Library le falte.
  */
+import { editionSynopsis, getJson, tidyDescription } from './bookInfo';
 
 export interface Edition {
   isbn: string;
@@ -10,23 +11,7 @@ export interface Edition {
   cover: string | null;
   pages: number | null;
   year: number | null;
-}
-
-const TIMEOUT_MS = 9000;
-
-async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  const onAbort = () => ctrl.abort();
-  signal?.addEventListener('abort', onAbort);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
-  }
+  synopsis: string;
 }
 
 const yearOf = (s: unknown) => {
@@ -45,8 +30,10 @@ interface OlData {
 
 async function openLibrary(isbn: string, signal?: AbortSignal): Promise<Edition | null> {
   const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`;
-  const data = (await getJson(url, signal)) as Record<string, OlData>;
-  const d = data[`ISBN:${isbn}`];
+  // La sinopsis va en otra ficha: se pide a la vez y, si falla, el libro sale sin ella.
+  const [main, synopsis] = await Promise.allSettled([getJson(url, signal), editionSynopsis(isbn, signal)]);
+  if (main.status === 'rejected') throw main.reason;
+  const d = (main.value as Record<string, OlData>)[`ISBN:${isbn}`];
   if (!d?.title) return null;
   const cover = d.cover?.large ?? d.cover?.medium;
   return {
@@ -57,6 +44,7 @@ async function openLibrary(isbn: string, signal?: AbortSignal): Promise<Edition 
     cover: cover ? `${cover}?default=false` : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
     pages: typeof d.number_of_pages === 'number' && d.number_of_pages > 0 ? d.number_of_pages : null,
     year: yearOf(d.publish_date),
+    synopsis: synopsis.status === 'fulfilled' ? synopsis.value : '',
   };
 }
 
@@ -66,6 +54,7 @@ interface GVolume {
     authors?: string[];
     pageCount?: number;
     publishedDate?: string;
+    description?: string;
     imageLinks?: { thumbnail?: string };
   };
 }
@@ -81,6 +70,21 @@ async function googleBooks(isbn: string, signal?: AbortSignal): Promise<Edition 
     cover: v.imageLinks?.thumbnail?.replace(/^http:/, 'https:').replace('&edge=curl', '') ?? null,
     pages: v.pageCount && v.pageCount > 0 ? v.pageCount : null,
     year: yearOf(v.publishedDate),
+    synopsis: tidyDescription(v.description),
+  };
+}
+
+const incomplete = (e: Edition) => !e.pages || !e.year || !e.synopsis;
+
+/** Completa los huecos de una edición con los de otra, sin pisar lo que ya tiene. */
+function fillGaps(e: Edition, other: Edition | null): Edition {
+  if (!other) return e;
+  return {
+    ...e,
+    author: e.author || other.author,
+    pages: e.pages ?? other.pages,
+    year: e.year ?? other.year,
+    synopsis: e.synopsis || other.synopsis,
   };
 }
 
@@ -90,7 +94,11 @@ export async function lookupIsbn(isbn: string, signal?: AbortSignal): Promise<Ed
   for (const source of [openLibrary, googleBooks]) {
     try {
       const found = await source(isbn, signal);
-      if (found) return found;
+      if (!found) continue;
+      if (source === openLibrary && incomplete(found)) {
+        return fillGaps(found, await googleBooks(isbn, signal).catch(() => null));
+      }
+      return found;
     } catch {
       if (signal?.aborted) return null;
       failures++;

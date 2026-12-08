@@ -15,6 +15,14 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Añadir libros con portada.** Busca en Open Library (con preferencia por ediciones en español) y,
   si hay cupo, en Google Books. Eliges la portada de tu edición o te inventa una pastel con el título.
   Puedes marcar los libros que ya habías leído para que no entren en el sorteo.
+- **Páginas, año y sinopsis solos.** Al elegir la portada (o al escanear el ISBN) se rellenan las
+  páginas, el año de publicación y la sinopsis desde Open Library (Google Books si falta algo).
+  Se pueden corregir a mano. En los libros que ya tenías, «✨ Completar con Open Library» busca lo
+  que les falte sin tocar lo que ya hay escrito.
+- **Sinopsis en español.** Si llega en otro idioma (casi todas las de Open Library están en
+  inglés) se traduce sola: con el traductor del propio navegador si lo tiene (Chrome, en el
+  dispositivo) o con [MyMemory](https://mymemory.translated.net), gratis y sin clave, con un cupo
+  de unas 5000 palabras al día. Las que ya tenías en inglés llevan un botón «🌐 Traducir al español».
 - **Decidir la siguiente lectura al azar** entre todos tus libros por leer. Antes de sortear puedes
   dejar fuera los que no te apetezcan *esa vez*; la próxima vez vuelven a entrar todos.
 - **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
@@ -35,6 +43,10 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Lista de deseos**, aparte de la estantería y fuera del sorteo, con notas (quién te lo
   recomendó, dónde lo viste…). Con «¡Ya lo tengo!» pasa a la estantería; si lo añades o escaneas
   directamente, también sale de la lista.
+- **Colores y modo noche** (menú ⋯): temas rosa, lavanda, melocotón y verde menta, y un modo
+  noche en malva y ciruela, fijo o siguiendo el modo oscuro del móvil. Se guarda en cada dispositivo.
+- **Vista de lomos.** El botón 📚 junto al orden pone los libros de canto, como en una estantería
+  de verdad: el grosor sale de las páginas, el que lees lleva marcapáginas y los leídos su nota.
 - Filtros (por leer, leyendo, leídos, abandonados, prestados), búsqueda por título, autor o
   etiqueta y orden por título, autor o puntuación.
 - **Se instala como app** en el móvil (Android y iPhone) y en el ordenador, y funciona sin
@@ -56,13 +68,19 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
 
 - `src/engine/library.ts`: reglas de la biblioteca, sin React (sorteo, estados, validación de copias).
-- `src/services/covers.ts`: búsqueda de portadas.
+- `src/services/covers.ts`: búsqueda de portadas (con páginas y año de cada resultado).
+- `src/services/bookInfo.ts` y `src/services/fillInfo.ts`: sinopsis de Open Library (limpia de
+  Markdown y HTML) y «Completar» para libros que ya están en la estantería.
+- `src/services/translate.ts`: detecta si la sinopsis no está en español y la traduce.
+- `src/services/look.ts`: tema, modo noche y vista; `index.html` lo aplica antes de pintar.
+  Los colores son variables CSS al principio de `src/styles.css`.
+- `src/engine/spines.ts`: grosor de los lomos y reparto en baldas.
 - `src/engine/isbn.ts`, `src/services/isbnLookup.ts` y `src/services/scanner.ts`: validación del
   ISBN, datos de la edición y lector de códigos (BarcodeDetector nativo o zxing-wasm en Safari).
 - `src/services/storage.ts`: guardado local, exportar e importar.

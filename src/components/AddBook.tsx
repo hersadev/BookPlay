@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { formatIsbn, looksLikeIsbn, normalizeIsbn } from '../engine/isbn';
 import { allTags, findDuplicate, findWish, type NewBook } from '../engine/library';
+import { workSynopsis } from '../services/bookInfo';
+import type { CoverResult } from '../services/covers';
 import { lookupIsbn, type Edition } from '../services/isbnLookup';
+import { looksSpanish, toSpanish } from '../services/translate';
 import { cameraAvailable } from '../services/scanner';
 import type { Library } from '../types';
 import { BarcodeScanner } from './BarcodeScanner';
+import { BookFacts, readFacts, type Facts } from './BookFacts';
 import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
 import { Modal } from './Modal';
@@ -35,7 +39,11 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   const [author, setAuthor] = useState('');
   const [cover, setCover] = useState<string | null>(null);
   const [isbn, setIsbn] = useState<string | null>(null);
-  const [pages, setPages] = useState<number | null>(null);
+  const [facts, setFacts] = useState<Facts>({ pages: '', year: '', synopsis: '' });
+  // Campos que ya no se rellenan solos: los escritos a mano y los que vienen del ISBN.
+  const kept = useRef<Partial<Record<keyof Facts, boolean>>>({});
+  const [synopsisBusy, setSynopsisBusy] = useState<string | null>(null);
+  const synopsisCtrl = useRef<AbortController | null>(null);
   const [alreadyRead, setAlreadyRead] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [nonce, setNonce] = useState(0);
@@ -45,7 +53,69 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   const titleInput = useRef<HTMLInputElement>(null);
   const lookupCtrl = useRef<AbortController | null>(null);
 
-  useEffect(() => () => lookupCtrl.current?.abort(), []);
+  useEffect(
+    () => () => {
+      lookupCtrl.current?.abort();
+      synopsisCtrl.current?.abort();
+    },
+    [],
+  );
+
+  const editFact = (field: keyof Facts, value: string) => {
+    kept.current[field] = true;
+    if (field === 'synopsis') stopSynopsis();
+    setFacts((f) => ({ ...f, [field]: value }));
+  };
+
+  const stopSynopsis = () => {
+    synopsisCtrl.current?.abort();
+    setSynopsisBusy(null);
+  };
+
+  /**
+   * Busca la sinopsis si hace falta y la traduce al español. Escribir en el campo lo cancela;
+   * si no se puede traducir, se queda la original (en la ficha se puede volver a probar).
+   */
+  const prepareSynopsis = (text: string, workKey: string | null) => {
+    const ctrl = new AbortController();
+    synopsisCtrl.current = ctrl;
+    void (async () => {
+      try {
+        if (!text && workKey) {
+          setSynopsisBusy('Buscando la sinopsis…');
+          text = await workSynopsis(workKey, ctrl.signal);
+          if (ctrl.signal.aborted || kept.current.synopsis) return;
+          setFacts((f) => ({ ...f, synopsis: text }));
+        }
+        if (!text || looksSpanish(text)) return;
+        setSynopsisBusy('Traduciendo al español…');
+        const es = await toSpanish(text, ctrl.signal);
+        if (!ctrl.signal.aborted) setFacts((f) => (f.synopsis === text ? { ...f, synopsis: es } : f));
+      } catch {
+        /* sin sinopsis o sin traducir: se queda lo que hay */
+      } finally {
+        if (!ctrl.signal.aborted) setSynopsisBusy(null);
+      }
+    })();
+  };
+
+  /** Pone los datos de un resultado en los campos que se rellenan solos. */
+  const fillFacts = (found: { pages: number | null; year: number | null; synopsis: string }, keep = false) => {
+    const next = { pages: found.pages ? String(found.pages) : '', year: found.year ? String(found.year) : '', synopsis: found.synopsis };
+    setFacts((f) => ({
+      pages: kept.current.pages ? f.pages : next.pages,
+      year: kept.current.year ? f.year : next.year,
+      synopsis: kept.current.synopsis ? f.synopsis : next.synopsis,
+    }));
+    if (keep) for (const k of ['pages', 'year', 'synopsis'] as const) if (next[k]) kept.current[k] = true;
+  };
+
+  /** Al elegir una portada se rellenan las páginas, el año y la sinopsis de ese libro. */
+  const pickResult = (r: CoverResult) => {
+    stopSynopsis();
+    fillFacts(r);
+    if (!kept.current.synopsis) prepareSynopsis(r.synopsis, r.workKey);
+  };
 
   const duplicate = findDuplicate(library, title, author, undefined, isbn);
   const wished = findWish(library, title, author, undefined, isbn);
@@ -77,7 +147,11 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
       setTitle(edition.title);
       setAuthor(edition.author);
       setCover(edition.cover);
-      setPages(edition.pages);
+      // Lo que dice la edición escaneada manda sobre lo que traigan otras portadas.
+      stopSynopsis();
+      kept.current = {};
+      fillFacts(edition, true);
+      if (edition.synopsis) prepareSynopsis(edition.synopsis, null);
       setSearchedFor(edition.title.trim());
     } catch (e) {
       if (!ctrl.signal.aborted) setLookup({ kind: 'error', isbn: code, message: e instanceof Error ? e.message : 'Algo ha fallado.' });
@@ -97,9 +171,14 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
     setNonce((n) => n + 1);
   };
 
+  const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
+  const factsOk = pagesOk && yearOk;
+  const showFacts = searched || lookup.kind !== 'idle' || Boolean(facts.pages || facts.year || facts.synopsis);
+
   const add = (again: boolean) => {
-    if (!title.trim() || busy || blocked || looksLikeIsbn(title)) return;
-    onAdd(wish ? { title, author, cover, isbn, pages } : { title, author, cover, alreadyRead, isbn, pages, tags }, again);
+    if (!title.trim() || busy || blocked || !factsOk || looksLikeIsbn(title)) return;
+    const data = { title, author, cover, isbn, pages, year, synopsis };
+    onAdd(wish ? data : { ...data, alreadyRead, tags }, again);
   };
 
   const enter = () => {
@@ -214,8 +293,11 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
           onPick={(c, r) => {
             setCover(c);
             if (r?.author && !author.trim()) setAuthor(r.author);
+            if (r) pickResult(r);
           }}
         />
+
+        {showFacts && <BookFacts value={facts} onChange={editFact} synopsisBusy={synopsisBusy} />}
 
         {wish ? (
           <p className="muted small">Los deseos van aparte: no están en tu estantería ni entran en el sorteo hasta que los tengas.</p>
@@ -253,11 +335,11 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
             Cancelar
           </button>
           {canScan && isbn && (
-            <button type="button" className="btn btn--soft" disabled={!title.trim() || busy || blocked} onClick={() => add(true)}>
+            <button type="button" className="btn btn--soft" disabled={!title.trim() || busy || blocked || !factsOk} onClick={() => add(true)}>
               Añadir y escanear otro
             </button>
           )}
-          <button type="button" className="btn btn--primary" disabled={!title.trim() || busy || blocked} onClick={() => add(false)}>
+          <button type="button" className="btn btn--primary" disabled={!title.trim() || busy || blocked || !factsOk} onClick={() => add(false)}>
             {wish ? 'Añadir a mis deseos' : 'Añadir a mi estantería'}
           </button>
         </div>

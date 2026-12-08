@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddBook } from './components/AddBook';
+import { AppearanceModal } from './components/AppearanceModal';
 import { BookDetail } from './components/BookDetail';
 import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
@@ -44,6 +45,7 @@ import {
   type Sort,
 } from './engine/library';
 import { isMobile, persistStorage, useInstall } from './services/install';
+import { useLook } from './services/look';
 import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
 import type { Book, Library, Outcome } from './types';
 
@@ -56,7 +58,8 @@ type Dialog =
   | { kind: 'rename' }
   | { kind: 'install' }
   | { kind: 'stats'; year?: number }
-  | { kind: 'summary'; year: number };
+  | { kind: 'summary'; year: number }
+  | { kind: 'look' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -83,6 +86,7 @@ export function App() {
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const install = useInstall();
+  const { look, update: updateLook } = useLook();
   const [bannerClosed, setBannerClosed] = useState(() => localStorage.getItem(BANNER_KEY) === '1');
 
   useEffect(() => {
@@ -159,6 +163,18 @@ export function App() {
   const filters = FILTERS.filter((f) => f.id !== 'prestados' || s.lent > 0 || filter === 'prestados');
   const inWishes = view === 'deseos';
   const openAdd = () => setDialog({ kind: 'add', wish: inWishes });
+  const spines = look.shelf === 'lomos';
+  const shelfToggle = (
+    <button
+      type="button"
+      className="btn btn--icon view-toggle"
+      onClick={() => updateLook({ shelf: spines ? 'portadas' : 'lomos' })}
+      aria-label={spines ? 'Ver las portadas' : 'Ver los lomos'}
+      title={spines ? 'Ver las portadas' : 'Ver los lomos, como en una estantería'}
+    >
+      <span aria-hidden="true">{spines ? '🖼️' : '📚'}</span>
+    </button>
+  );
 
   const openReview = (book: Book, outcome: Outcome) => setDialog({ kind: 'review', id: book.id, outcome, mode: 'finish' });
 
@@ -209,6 +225,9 @@ export function App() {
                   )}
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'stats' }))}>
                     📊 Estadísticas y reto
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'look' }))}>
+                    🎨 Colores y modo noche
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'rename' }))}>
                     ✏️ Cambiar mi nombre
@@ -263,6 +282,7 @@ export function App() {
             <div className="toolbar">
               <div className="toolbar-right">
                 <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título o autor…" aria-label="Buscar" />
+                {shelfToggle}
               </div>
             </div>
           )}
@@ -279,7 +299,7 @@ export function App() {
           ) : wishes.length === 0 ? (
             <p className="empty muted">No hay deseos que coincidan.</p>
           ) : (
-            <Shelf items={wishes} onOpen={(w) => setDialog({ kind: 'wish', id: w.id })} itemClass={() => 'book--deseo'} describe={() => 'En tu lista de deseos'} />
+            <Shelf items={wishes} view={look.shelf} onOpen={(w) => setDialog({ kind: 'wish', id: w.id })} itemClass={() => 'book--deseo'} describe={() => 'En tu lista de deseos'} />
           )}
         </main>
       ) : (
@@ -351,6 +371,7 @@ export function App() {
                   <option value="autor">Autor</option>
                   <option value="puntuacion">Puntuación</option>
                 </select>
+                {shelfToggle}
               </div>
               {tags.length > 0 && (
                 <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
@@ -382,7 +403,7 @@ export function App() {
           ) : books.length === 0 ? (
             <p className="empty muted">No hay libros que coincidan.</p>
           ) : (
-            <BookShelf books={books} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
+            <BookShelf books={books} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
           )}
         </main>
       )}
@@ -521,6 +542,8 @@ export function App() {
       {dialog?.kind === 'summary' && (
         <SummaryModal library={library} year={dialog.year} notify={notify} onClose={() => setDialog({ kind: 'stats', year: dialog.year })} />
       )}
+
+      {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {toast && (
         <div className="toast" role="status">

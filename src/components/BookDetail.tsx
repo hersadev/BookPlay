@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
-import { cleanPages, daysSince, MAX_PAGES, type BookPatch } from '../engine/library';
+import { daysSince, type BookPatch } from '../engine/library';
 import type { Book, Outcome } from '../types';
 import { formatIsbn } from '../engine/isbn';
+import { BookFacts, factsOf, readFacts } from './BookFacts';
 import { Cover } from './Cover';
+import { FillButton } from './FillButton';
 import { CoverPicker } from './CoverPicker';
 import { formatDate, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
 import { Modal } from './Modal';
@@ -53,21 +55,22 @@ export function BookDetail({
   const [cover, setCover] = useState(book.cover);
   const [rating, setRating] = useState(book.rating);
   const [notes, setNotes] = useState(book.notes);
-  const [pages, setPages] = useState(book.pages ? String(book.pages) : '');
+  const [facts, setFacts] = useState(() => factsOf(book));
   const [tags, setTags] = useState(book.tags);
   const [nonce, setNonce] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const closed = book.status === 'terminado' || book.status === 'abandonado';
-  const pagesValue = pages.trim() ? cleanPages(Number(pages)) : null;
-  const pagesOk = !pages.trim() || pagesValue !== null;
+  const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
   const dirty =
     title !== book.title ||
     author !== book.author ||
     cover !== book.cover ||
     rating !== book.rating ||
     notes !== book.notes ||
-    pagesValue !== book.pages ||
+    pages !== book.pages ||
+    year !== book.year ||
+    synopsis.trim() !== book.synopsis ||
     !sameTags(tags, book.tags);
 
   return (
@@ -85,7 +88,7 @@ export function BookDetail({
             <span className={`pill pill--${book.status}`}>{STATUS_LABEL[book.status]}</span>
             <span className="muted">Añadido el {formatDate(book.addedAt)}</span>
           </p>
-          {/* Las páginas se editan más abajo; aquí solo el ISBN. */}
+          {/* Las páginas y el año se editan más abajo; aquí solo el ISBN. */}
           {book.isbn && <p className="muted small">ISBN {formatIsbn(book.isbn)}</p>}
           {book.status === 'leyendo' && (
             <>
@@ -108,12 +111,8 @@ export function BookDetail({
             <span>Autor/a</span>
             <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={200} />
           </label>
-          <label className="field field--short">
-            <span>
-              Páginas <small>(para el progreso y las estadísticas)</small>
-            </span>
-            <input type="number" inputMode="numeric" min={1} max={MAX_PAGES} value={pages} onChange={(e) => setPages(e.target.value)} aria-invalid={!pagesOk} />
-          </label>
+          <BookFacts value={facts} onChange={(field, v) => setFacts((f) => ({ ...f, [field]: v }))} pagesHint="para el progreso y las estadísticas" />
+          <FillButton query={{ title, author, isbn: book.isbn }} facts={facts} cover={cover} onFill={(f, c) => (setFacts(f), c !== undefined && setCover(c))} />
 
           <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
 
@@ -180,8 +179,8 @@ export function BookDetail({
         <button
           type="button"
           className="btn btn--primary"
-          disabled={!dirty || !title.trim() || !pagesOk}
-          onClick={() => onSave({ title, author, cover, rating, notes, pages: pagesValue, tags })}
+          disabled={!dirty || !title.trim() || !pagesOk || !yearOk}
+          onClick={() => onSave({ title, author, cover, rating, notes, pages, year, synopsis, tags })}
         >
           Guardar cambios
         </button>

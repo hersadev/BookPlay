@@ -8,6 +8,9 @@
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
  *   - importación de copias rotas o con varios libros en lectura
  *   - etiquetas, préstamos y lista de deseos
+ *   - año y sinopsis (y la limpieza de las descripciones de Open Library y Google Books)
+ *   - medidas de los lomos y preferencias de apariencia
+ *   - cuándo traducir una sinopsis y cómo se trocea para el traductor
  * Uso: npm run verify
  */
 import {
@@ -48,6 +51,11 @@ import {
   visibleBooks,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
+import { cleanSynopsis, cleanYear, MAX_SYNOPSIS } from '../src/engine/library';
+import { packRows, spineSize, SPINE_MAX, SPINE_MIN } from '../src/engine/spines';
+import { tidyDescription } from '../src/services/bookInfo';
+import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
+import { looksSpanish, splitForTranslation } from '../src/services/translate';
 import type { Library } from '../src/types';
 
 let failures = 0;
@@ -382,6 +390,104 @@ ok(old.books[0].loan === null, 'el libro en lectura no puede estar prestado');
 ok(old.books[1].loan === null && old.books[1].tags.length === 0, 'préstamos y etiquetas rotos se descartan');
 const wishIds = parseLibrary({ owner: 'Ana', books: [{ id: 'x', title: 'A' }], wishes: [{ id: 'x', title: 'B' }, { title: '' }, null] });
 ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no comparten id con los libros');
+
+// --- Año y sinopsis ---
+{
+  const now = new Date('2026-12-08T12:00:00Z');
+  ok(cleanYear(1813, now) === 1813 && cleanYear(2027, now) === 2027, 'años válidos, hasta el que viene');
+  ok([0, -5, 2028, 1813.5, '1813', NaN, null].every((y) => cleanYear(y, now) === null), 'años raros se descartan');
+  ok(cleanSynopsis('  Uno\r\n\r\n\r\n\r\nDos   tres \n cuatro ') === 'Uno\n\nDos tres\ncuatro', 'la sinopsis se limpia sin perder los párrafos');
+  ok(cleanSynopsis('x'.repeat(MAX_SYNOPSIS + 50)).length === MAX_SYNOPSIS && cleanSynopsis(42) === '', 'la sinopsis tiene tope y solo acepta texto');
+
+  let yl = emptyLibrary('Ana');
+  const yb = addBook(yl, { title: 'Orgullo y prejuicio', year: 1813, synopsis: '  Elizabeth Bennet…  ', pages: 432 }, now);
+  ok(yb.book.year === 1813 && yb.book.synopsis === 'Elizabeth Bennet…', 'el alta guarda año y sinopsis');
+  ok(addBook(yl, { title: 'Sin datos' }, now).book.year === null && addBook(yl, { title: 'Sin datos' }, now).book.synopsis === '', 'sin datos, año vacío y sinopsis en blanco');
+  yl = updateBook(yb.library, yb.book.id, { year: 1814, synopsis: 'Otra' });
+  ok(yl.books[0].year === 1814 && yl.books[0].synopsis === 'Otra', 'se editan el año y la sinopsis');
+  yl = updateBook(yl, yb.book.id, { year: null, synopsis: '' });
+  ok(yl.books[0].year === null && yl.books[0].synopsis === '' && yl.books[0].pages === 432, 'se pueden borrar sin tocar lo demás');
+
+  const yw = addWish(yl, { title: 'Circe', year: 2018, synopsis: 'Hija de Helios', pages: 400 }, now);
+  ok(yw.wish.year === 2018 && yw.wish.synopsis === 'Hija de Helios', 'los deseos guardan año y sinopsis');
+  const ywu = updateWish(yw.library, yw.wish.id, { year: 2019, pages: 410 });
+  ok(ywu.wishes[0].year === 2019 && ywu.wishes[0].pages === 410, 'y se editan');
+  const yg = gotWish(ywu, yw.wish.id, now);
+  ok(yg.book.year === 2019 && yg.book.synopsis === 'Hija de Helios' && yg.book.pages === 410, '«¡Ya lo tengo!» se lleva el año y la sinopsis');
+
+  const yOld = parseLibrary({ owner: 'Ana', books: [{ title: 'Viejo' }], wishes: [{ title: 'Deseo' }] });
+  ok(yOld.books[0].year === null && yOld.books[0].synopsis === '' && yOld.wishes[0].year === null && yOld.wishes[0].synopsis === '', 'copias sin año ni sinopsis se cargan');
+  const yBad = parseLibrary({ owner: 'Ana', books: [{ title: 'Raro', year: 'mil', synopsis: { value: 'x' } }] });
+  ok(yBad.books[0].year === null && yBad.books[0].synopsis === '', 'año y sinopsis rotos se descartan');
+  ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(yg.library)))) === JSON.stringify(yg.library), 'exportar e importar con año y sinopsis');
+}
+
+// --- Descripciones de Open Library y Google Books ---
+{
+  const ol =
+    'Pride and Prejudice is an 1813 [novel of manners](https://en.wikipedia.org/wiki/Novel_of_manners) by **Jane Austen**. ([source][1])\r\n\r\nMr. Bennet has five daughters.\r\n\r\n----------\r\nAlso contained in:\r\n\r\n - [Complete Novels](https://openlibrary.org/works/OL1W)\r\n\r\n  [1]: https://en.wikipedia.org/wiki/Pride_and_Prejudice';
+  ok(
+    tidyDescription(ol) === 'Pride and Prejudice is an 1813 novel of manners by Jane Austen.\n\nMr. Bennet has five daughters.',
+    'Open Library: fuera enlaces, negritas, notas y lo que va tras la raya',
+  );
+  ok(tidyDescription({ type: '/type/text', value: 'Texto en <i>objeto</i>' }) === 'Texto en objeto', 'acepta la descripción en forma de objeto');
+  ok(tidyDescription('<p>Primera &amp; única</p><p>Dos<br>líneas &#233;pico &quot;ya&quot;</p>') === 'Primera & única\n\nDos\nlíneas épico "ya"', 'Google Books: fuera HTML y entidades');
+  ok(tidyDescription(undefined) === '' && tidyDescription(7) === '' && tidyDescription({}) === '', 'sin descripción, sinopsis vacía');
+}
+
+// --- Lomos ---
+{
+  const thin = spineSize({ id: 'a', title: 'Corto', pages: 80 });
+  const fat = spineSize({ id: 'b', title: 'Largo', pages: 1200 });
+  ok(thin.width === SPINE_MIN && fat.width === SPINE_MAX, 'el grosor sale de las páginas, con tope');
+  ok(spineSize({ id: 'c', title: 'Medio', pages: 440 }).width > thin.width, 'más páginas, lomo más ancho');
+  const same = spineSize({ id: 'x', title: 'Sin páginas' });
+  ok(JSON.stringify(same) === JSON.stringify(spineSize({ id: 'x', title: 'Sin páginas', pages: null })), 'sin páginas, siempre el mismo lomo');
+  let allOk = true;
+  for (let i = 0; i < 300; i++) {
+    const s = spineSize({ id: `id${i}`, title: `Libro ${i}`, pages: i % 3 ? null : i * 7 });
+    if (s.width < SPINE_MIN || s.width > SPINE_MAX || s.height < 0.8 || s.height > 1) allOk = false;
+  }
+  ok(allOk, 'anchos y altos siempre dentro de los márgenes');
+
+  const rows = packRows([30, 30, 30, 30, 30], 100, 3);
+  ok(JSON.stringify(rows) === '[[0,1,2],[3,4]]', 'reparte en baldas sin pasarse del ancho');
+  ok(JSON.stringify(packRows([30, 30, 30], 96, 3)) === '[[0,1,2]]', 'cabe justo con los huecos');
+  ok(JSON.stringify(packRows([150, 20], 100, 3)) === '[[0],[1]]', 'un lomo enorme va solo y no se pierde');
+  ok(packRows([], 100, 3).length === 0, 'sin libros, sin baldas');
+  const many = Array.from({ length: 57 }, (_, i) => 22 + (i % 30));
+  ok(packRows(many, 340, 3).flat().join() === many.map((_, i) => i).join(), 'todos los lomos, en orden, una sola vez');
+}
+
+// --- Apariencia ---
+{
+  ok(JSON.stringify(parseLook(null)) === JSON.stringify(DEFAULT_LOOK), 'sin preferencias, la de siempre');
+  ok(JSON.stringify(parseLook({ theme: 'menta', mode: 'oscuro', shelf: 'lomos' })) === '{"theme":"menta","mode":"oscuro","shelf":"lomos"}', 'se leen las preferencias');
+  const weird = parseLook({ theme: 'negro', mode: 1, shelf: 'pila' });
+  ok(weird.theme === 'rosa' && weird.mode === 'auto' && weird.shelf === 'portadas', 'valores raros vuelven a los de siempre');
+  ok(isDark('oscuro', false) && !isDark('claro', true) && isDark('auto', true) && !isDark('auto', false), 'el modo automático sigue al sistema');
+}
+
+// --- Traducción ---
+{
+  ok(looksSpanish('Elizabeth Bennet, la segunda de cinco hermanas, conoce al orgulloso señor Darcy.'), 'el español no se traduce');
+  ok(looksSpanish('Una niña que lee.') && looksSpanish(''), 'textos cortos o vacíos tampoco');
+  ok(!looksSpanish('Pride and Prejudice is an 1813 novel of manners written by Jane Austen. The novel follows the character development of Elizabeth Bennet.'), 'el inglés sí');
+  ok(!looksSpanish('Le Petit Prince est une œuvre de langue française, la plus connue d’Antoine de Saint-Exupéry. Il est publié en 1943.'), 'el francés también');
+  ok(!looksSpanish('Die Geschichte ist nicht nur für Kinder, sondern auch für Erwachsene und das ist gut.'), 'y el alemán');
+
+  const para = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} talks about the book.`).join(' ');
+  const parts = splitForTranslation(para, 120);
+  const enc = (t: string) => new TextEncoder().encode(t).length;
+  ok(parts.length > 1 && parts.every((x) => enc(x) <= 120), 'los trozos no pasan del tope');
+  ok(parts.join(' ') === para, 'trocear no pierde ni cambia texto');
+  ok(parts.every((x) => x.endsWith('.')), 'se corta entre frases');
+  const long = `${'palabra '.repeat(60).trim()}.`;
+  const wordParts = splitForTranslation(long, 100);
+  ok(wordParts.every((x) => enc(x) <= 100) && wordParts.join(' ') === long, 'una frase larguísima se corta entre palabras');
+  ok(splitForTranslation('Sin punto final').join() === 'Sin punto final', 'una frase sin punto también sale');
+  ok(JSON.stringify(splitForTranslation('¿Qué? ¡Sí! Vale… «Eso.» Fin')) === '["¿Qué? ¡Sí! Vale… «Eso.» Fin"]', 'signos y comillas no se pierden');
+}
 
 if (failures) {
   console.error(`\n${failures} de ${checks} comprobaciones fallaron`);

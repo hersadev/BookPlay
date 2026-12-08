@@ -2,7 +2,9 @@
  * Búsqueda de portadas por título (y autor si lo hay).
  * Fuente principal: Open Library (abierta, sin clave, con CORS). Prefiere ediciones en español.
  * De apoyo: Google Books, que sin clave a veces agota su cupo; si falla se ignora.
+ * Cada resultado trae también las páginas y el año que se saben, para rellenarlos al elegirlo.
  */
+import { getJson as fetchJson, tidyDescription } from './bookInfo';
 
 export interface CoverResult {
   key: string;
@@ -10,24 +12,14 @@ export interface CoverResult {
   author: string;
   year: number | null;
   cover: string;
+  pages: number | null;
+  /** Sinopsis si la trae la búsqueda (Google Books); la de Open Library se pide con `workKey`. */
+  synopsis: string;
+  /** Obra de Open Library («/works/OL…W»), para pedir su sinopsis. */
+  workKey: string | null;
 }
 
-const TIMEOUT_MS = 8000;
-
-async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  const onAbort = () => ctrl.abort();
-  signal?.addEventListener('abort', onAbort);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
+const getJson = (url: string, signal?: AbortSignal) => fetchJson(url, signal, 8000);
 
 const olCover = (id: number) => `https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`;
 
@@ -37,6 +29,7 @@ interface OlDoc {
   author_name?: string[];
   cover_i?: number;
   first_publish_year?: number;
+  number_of_pages_median?: number;
   editions?: { docs?: { title?: string; cover_i?: number }[] };
 }
 
@@ -45,20 +38,22 @@ async function openLibrary(q: string, signal?: AbortSignal): Promise<CoverResult
     q,
     lang: 'es',
     limit: '16',
-    fields: 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.cover_i',
+    fields: 'key,title,author_name,cover_i,first_publish_year,number_of_pages_median,editions,editions.title,editions.cover_i',
   });
   const data = (await getJson(`https://openlibrary.org/search.json?${params}`, signal)) as { docs?: OlDoc[] };
   const out: CoverResult[] = [];
   for (const d of data.docs ?? []) {
     const author = d.author_name?.slice(0, 2).join(', ') ?? '';
     const year = d.first_publish_year ?? null;
+    const pages = d.number_of_pages_median && d.number_of_pages_median > 0 ? Math.round(d.number_of_pages_median) : null;
+    const info = { author, year, pages, synopsis: '', workKey: d.key?.startsWith('/works/') ? d.key : null };
     const edition = d.editions?.docs?.[0];
     // Primero la edición (con lang=es suele ser la española), luego la portada de la obra.
     if (edition?.cover_i) {
-      out.push({ key: `ol-e${edition.cover_i}`, title: edition.title || d.title || '', author, year, cover: olCover(edition.cover_i) });
+      out.push({ ...info, key: `ol-e${edition.cover_i}`, title: edition.title || d.title || '', cover: olCover(edition.cover_i) });
     }
     if (d.cover_i && d.cover_i !== edition?.cover_i) {
-      out.push({ key: `ol-w${d.cover_i}`, title: d.title || '', author, year, cover: olCover(d.cover_i) });
+      out.push({ ...info, key: `ol-w${d.cover_i}`, title: d.title || '', cover: olCover(d.cover_i) });
     }
   }
   return out;
@@ -70,6 +65,8 @@ interface GVolume {
     title?: string;
     authors?: string[];
     publishedDate?: string;
+    pageCount?: number;
+    description?: string;
     imageLinks?: { thumbnail?: string; smallThumbnail?: string };
   };
 }
@@ -90,6 +87,9 @@ async function googleBooks(q: string, signal?: AbortSignal): Promise<CoverResult
       author: info.authors?.slice(0, 2).join(', ') ?? '',
       year: Number.isFinite(year) ? year : null,
       cover,
+      pages: info.pageCount && info.pageCount > 0 ? info.pageCount : null,
+      synopsis: tidyDescription(info.description),
+      workKey: null,
     });
   }
   return out;

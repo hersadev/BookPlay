@@ -14,6 +14,10 @@ export interface Book {
   isbn: string | null;
   /** Páginas del libro, si se saben. */
   pages: number | null;
+  /** Año de publicación, si se sabe. */
+  year: number | null;
+  /** De qué va, en texto plano (puede venir de Open Library o escribirse a mano). */
+  synopsis: string;
   /** Página por la que vas (o en la que lo dejaste, si lo abandonaste). */
   currentPage: number | null;
   status: Status;
@@ -46,6 +50,8 @@ export interface Wish {
   cover: string | null;
   isbn: string | null;
   pages: number | null;
+  year: number | null;
+  synopsis: string;
   addedAt: string;
   /** Dónde lo viste, quién te lo recomendó, cuánto cuesta… */
   notes: string;

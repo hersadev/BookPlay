@@ -13,6 +13,17 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <title>BookPlay · Mi estantería</title>
+    <script>
+      // Tema y modo noche antes de pintar, para que no se vea un momento el rosa claro.
+      // Misma clave y formato que src/services/look.ts.
+      try {
+        var look = JSON.parse(localStorage.getItem('bookplay:look') || 'null') || {};
+        var root = document.documentElement;
+        if (['lavanda', 'melocoton', 'menta'].indexOf(look.theme) >= 0) root.dataset.theme = look.theme;
+        var mode = look.mode || 'auto';
+        if (mode === 'oscuro' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) root.dataset.mode = 'dark';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
