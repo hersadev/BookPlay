@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { searchCovers, type CoverResult } from '../services/covers';
+import { isPhoto, photoToCover } from '../services/photoCover';
 import { Cover } from './Cover';
 
 interface Props {
@@ -23,6 +24,30 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
   pick.current = onPick;
   const auto = useRef(autoPick);
   auto.current = autoPick;
+  // La última foto propia se queda a mano aunque se elija otra portada, por si se vuelve a ella.
+  const [photo, setPhoto] = useState<string | null>(() => (isPhoto(value) ? value : null));
+  const [photoState, setPhotoState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const onPhoto = async (file: File | undefined) => {
+    if (fileInput.current) fileInput.current.value = '';
+    if (!file) return;
+    setPhotoState({ busy: true });
+    try {
+      const url = await photoToCover(file);
+      setPhoto(url);
+      setPhotoState({ busy: false });
+      pick.current(url);
+    } catch (e) {
+      setPhotoState({ busy: false, error: e instanceof Error ? e.message : 'No he podido usar esa foto.' });
+    }
+  };
+
+  // Sin `capture`: así el móvil deja elegir entre hacer la foto o cogerla de la galería.
+  const photoInput = (
+    <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => void onPhoto(e.target.files?.[0])} />
+  );
+  const photoError = photoState.error && <p className="picker-status picker-status--error">{photoState.error}</p>;
 
   useEffect(() => {
     if (searchNonce === 0 || !query.current.title.trim()) return;
@@ -48,12 +73,38 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
       </div>
     );
   }
-  if (state.kind === 'error') return <p className="picker-status picker-status--error">{state.message} Puedes guardarlo sin portada.</p>;
+  if (state.kind === 'error') {
+    return (
+      <div className="picker">
+        <p className="picker-status picker-status--error">{state.message} Puedes guardarlo sin portada o hacerle una foto a tu libro.</p>
+        <div className="picker-grid" role="listbox" aria-label="Tu portada">
+          {photo && (
+            <button
+              type="button"
+              role="option"
+              aria-selected={value === photo}
+              className={`picker-item${value === photo ? ' is-picked' : ''}`}
+              onClick={() => onPick(photo)}
+              title="Tu foto"
+            >
+              <Cover title={title || 'Mi libro'} author={author} cover={photo} />
+              <span className="picker-none">Tu foto</span>
+            </button>
+          )}
+          <PhotoTile busy={photoState.busy} again={Boolean(photo)} onClick={() => fileInput.current?.click()} />
+        </div>
+        {photoError}
+        {photoInput}
+      </div>
+    );
+  }
 
   return (
     <div className="picker">
       <p className="picker-hint">
-        {state.results.length ? 'Elige la portada que tienes en casa:' : 'No he encontrado portadas. Prueba con el autor, o guárdalo con una portada de las mías.'}
+        {state.results.length
+          ? 'Elige la portada que tienes en casa (si no está tu edición, hazle una foto):'
+          : 'No he encontrado portadas. Prueba con el autor, hazle una foto a tu libro o guárdalo con una portada de las mías.'}
       </p>
       <div className="picker-grid" role="listbox" aria-label="Portadas encontradas">
         {state.results.map((r) => (
@@ -80,7 +131,41 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
           <Cover title={title || 'Mi libro'} author={author} cover={null} />
           <span className="picker-none">Sin portada</span>
         </button>
+        {photo && (
+          <button
+            type="button"
+            role="option"
+            aria-selected={value === photo}
+            className={`picker-item${value === photo ? ' is-picked' : ''}`}
+            onClick={() => onPick(photo)}
+            title="Tu foto"
+          >
+            <Cover title={title || 'Mi libro'} author={author} cover={photo} />
+            <span className="picker-none">Tu foto</span>
+          </button>
+        )}
+        <PhotoTile busy={photoState.busy} again={Boolean(photo)} onClick={() => fileInput.current?.click()} />
       </div>
+      {photoError}
+      {photoInput}
     </div>
+  );
+}
+
+/** Casilla para hacer (o elegir) una foto del libro como portada. */
+function PhotoTile({ busy, again, onClick }: { busy: boolean; again: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={false}
+      className="picker-item picker-photo"
+      onClick={onClick}
+      disabled={busy}
+      title="Hazla de frente, con la portada llenando la foto: se recorta con la forma de un libro"
+    >
+      {busy ? <span className="spinner" aria-hidden="true" /> : <span className="picker-photo-icon" aria-hidden="true">📷</span>}
+      <span className="picker-photo-label">{busy ? 'Preparando…' : again ? 'Otra foto' : 'Hazle una foto'}</span>
+    </button>
   );
 }

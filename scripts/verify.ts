@@ -11,6 +11,8 @@
  *   - año y sinopsis (y la limpieza de las descripciones de Open Library y Google Books)
  *   - medidas de los lomos y preferencias de apariencia
  *   - cuándo traducir una sinopsis y cómo se trocea para el traductor
+ *   - portadas hechas con una foto propia
+ *   - la frase y la cantidad de confeti al terminar un libro, según las estrellas
  * Uso: npm run verify
  */
 import {
@@ -51,7 +53,8 @@ import {
   visibleBooks,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
-import { cleanSynopsis, cleanYear, MAX_SYNOPSIS } from '../src/engine/library';
+import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
+import { CHEERS, cheerFor, partySize } from '../src/engine/cheers';
 import { packRows, spineSize, SPINE_MAX, SPINE_MIN } from '../src/engine/spines';
 import { tidyDescription } from '../src/services/bookInfo';
 import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
@@ -487,6 +490,31 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(wordParts.every((x) => enc(x) <= 100) && wordParts.join(' ') === long, 'una frase larguísima se corta entre palabras');
   ok(splitForTranslation('Sin punto final').join() === 'Sin punto final', 'una frase sin punto también sale');
   ok(JSON.stringify(splitForTranslation('¿Qué? ¡Sí! Vale… «Eso.» Fin')) === '["¿Qué? ¡Sí! Vale… «Eso.» Fin"]', 'signos y comillas no se pierden');
+}
+
+// --- Portada con foto propia ---
+{
+  const jpeg = `data:image/jpeg;base64,${'A'.repeat(4000)}==`;
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: jpeg }).book.cover === jpeg, 'una foto propia vale como portada');
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: 'data:image/webp;base64,AAAA' }).book.cover !== null, 'también en WebP');
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: 'data:image/svg+xml;base64,AAAA' }).book.cover === null, 'pero no un SVG');
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: 'data:text/html;base64,AAAA' }).book.cover === null, 'ni otra cosa que no sea imagen');
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: 'data:image/jpeg;base64,AA<script>' }).book.cover === null, 'ni un base64 con basura');
+  const huge = `data:image/jpeg;base64,${'A'.repeat(MAX_PHOTO)}`;
+  ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: huge }).book.cover === null, 'ni una foto sin reducir');
+  const back = parseLibrary(JSON.parse(JSON.stringify(addBook(emptyLibrary('A'), { title: 'Foto', cover: jpeg }).library)));
+  ok(back.books[0].cover === jpeg, 'la foto sobrevive a exportar e importar');
+}
+
+// --- Fiesta al terminar ---
+{
+  ok(CHEERS[5].includes(cheerFor(5, () => 0)) && CHEERS[1].includes(cheerFor(1, () => 0.99)), 'la frase va con las estrellas');
+  ok(CHEERS[0].includes(cheerFor(null)) && CHEERS[0].includes(cheerFor(7)), 'sin puntuar (o con algo raro) hay frase igual');
+  ok(cheerFor(3, () => 0.9999999) === CHEERS[3][CHEERS[3].length - 1], 'el azar no se sale de la lista');
+  const sizes = [1, 2, 3, 4, 5].map((n) => partySize(n));
+  ok(sizes.every((x, i) => i === 0 || (x.pieces > sizes[i - 1].pieces && x.fancy > sizes[i - 1].fancy)), 'más estrellas, más fiesta');
+  ok(!sizes[2].rain && sizes[3].rain && sizes[4].rain, 'con 4 y 5 estrellas llueve confeti');
+  ok(JSON.stringify(partySize(null)) === JSON.stringify(partySize(3)), 'sin puntuar es como tres estrellas');
 }
 
 if (failures) {

@@ -248,8 +248,15 @@ function cleanGoals(g: unknown): Record<string, number> {
   return out;
 }
 
+/** Tope de una foto de portada propia ya reducida (en caracteres del data URL, ~110 KB). */
+export const MAX_PHOTO = 150_000;
+
+/** Una portada vale si es un enlace http(s) o una foto propia en JPEG, PNG o WebP no muy grande. */
 function cleanCover(c: unknown): string | null {
-  return typeof c === 'string' && /^https?:\/\//.test(c) ? c : null;
+  if (typeof c !== 'string') return null;
+  if (/^https?:\/\//.test(c)) return c;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(c) && c.length <= MAX_PHOTO) return c;
+  return null;
 }
 
 function getBook(lib: Library, id: string): Book {

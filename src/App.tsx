@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AddBook } from './components/AddBook';
 import { AppearanceModal } from './components/AppearanceModal';
 import { BookDetail } from './components/BookDetail';
+import { Celebration } from './components/Celebration';
 import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
 import { plural } from './components/format';
@@ -83,6 +84,8 @@ export function App() {
   const [sort, setSort] = useState<Sort>('recientes');
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  /** Libro recién terminado que se está celebrando. */
+  const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null } | null>(null);
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const install = useInstall();
@@ -507,14 +510,21 @@ export function App() {
           outcome={dialog.outcome}
           onClose={() => setDialog(null)}
           onSave={(review) => {
+            const celebrate = dialog.mode === 'finish' && dialog.outcome === 'terminado';
             const done =
               dialog.mode === 'markRead'
                 ? apply((l) => markRead(l, reviewing.id, review), `«${reviewing.title}» marcado como leído`)
                 : apply(
                     (l) => finish(l, reviewing.id, dialog.outcome, review),
-                    dialog.outcome === 'terminado' ? '¡Un libro más! 🎉 Ya puedes sortear el siguiente' : 'Libro cerrado. Ya puedes sortear el siguiente',
+                    // Al terminar, la fiesta ya dice que se puede sortear el siguiente.
+                    celebrate ? undefined : 'Libro cerrado. Ya puedes sortear el siguiente',
                   );
-            if (done) setDialog(null);
+            if (!done) return;
+            setDialog(null);
+            if (celebrate) {
+              const { title, author, cover } = reviewing;
+              setParty({ key: Date.now(), title, author, cover, rating: review.rating });
+            }
           }}
         />
       )}
@@ -544,6 +554,10 @@ export function App() {
       )}
 
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
+
+      {party && (
+        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} onDone={() => setParty(null)} />
+      )}
 
       {toast && (
         <div className="toast" role="status">

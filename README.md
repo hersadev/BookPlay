@@ -14,6 +14,8 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   se puede escribir el ISBN (también vale escribirlo en el campo del título).
 - **Añadir libros con portada.** Busca en Open Library (con preferencia por ediciones en español) y,
   si hay cupo, en Google Books. Eliges la portada de tu edición o te inventa una pastel con el título.
+  Si tu edición no aparece, «📷 Hazle una foto» usa una foto del libro: se recorta con forma de
+  portada y se guarda reducida (unos 20–40 KB), así que viaja dentro de las copias.
   Puedes marcar los libros que ya habías leído para que no entren en el sorteo.
 - **Páginas, año y sinopsis solos.** Al elegir la portada (o al escanear el ISBN) se rellenan las
   páginas, el año de publicación y la sinopsis desde Open Library (Google Books si falta algo).
@@ -30,6 +32,8 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Por qué página vas.** En la tarjeta de «Ahora estás leyendo» apuntas la página y ves una barra
   de progreso con el porcentaje. Si el libro no tenía el número de páginas, se lo dices ahí mismo.
 - **Puntuación y notas** (opcionales) al cerrar un libro, terminado o abandonado. Se pueden editar después.
+- **Fiesta al terminarlo.** Confeti con los colores del tema y una tarjeta con el libro, sus
+  estrellas y una frase según la nota. Cuantas más estrellas, más confeti (con 4 y 5, además, llueve).
 - **Citas favoritas.** Cada libro guarda una lista de frases subrayadas, aparte de las notas.
 - **Estadísticas y reto anual.** Libros leídos por mes, páginas, autores favoritos, nota media y
   abandonados de cada año, y un reto tipo «24 libros en 2027» con su anillo de progreso y si vas
@@ -68,13 +72,15 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
 
 - `src/engine/library.ts`: reglas de la biblioteca, sin React (sorteo, estados, validación de copias).
 - `src/services/covers.ts`: búsqueda de portadas (con páginas y año de cada resultado).
+- `src/services/photoCover.ts`: recorta y reduce la foto propia de una portada.
+- `src/engine/cheers.ts` y `src/components/Celebration.tsx`: frases y confeti al terminar un libro.
 - `src/services/bookInfo.ts` y `src/services/fillInfo.ts`: sinopsis de Open Library (limpia de
   Markdown y HTML) y «Completar» para libros que ya están en la estantería.
 - `src/services/translate.ts`: detecta si la sinopsis no está en español y la traduce.
