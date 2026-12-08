@@ -827,7 +827,7 @@ p {
   width: 1.15rem;
   height: 1.15rem;
   margin: 0.15rem 0 0;
-  accent-color: var(--rose);
+  accent-color: var(--accent, var(--rose));
 }
 
 .draw-weight small {
