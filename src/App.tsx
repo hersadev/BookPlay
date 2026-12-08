@@ -1,0 +1,304 @@
+import { useEffect, useRef, useState } from 'react';
+import { AddBook } from './components/AddBook';
+import { BookDetail } from './components/BookDetail';
+import { DrawModal } from './components/DrawModal';
+import { plural } from './components/format';
+import { NowReading } from './components/NowReading';
+import { ReviewModal } from './components/ReviewModal';
+import { Shelf } from './components/Shelf';
+import { Welcome } from './components/Welcome';
+import {
+  addBook,
+  backToPending,
+  currentBook,
+  draw,
+  drawCandidates,
+  emptyLibrary,
+  finish,
+  LibraryError,
+  markRead,
+  removeBook,
+  rename,
+  stats,
+  updateBook,
+  visibleBooks,
+  type Filter,
+  type Sort,
+} from './engine/library';
+import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
+import type { Book, Library, Outcome } from './types';
+
+type Dialog =
+  | { kind: 'add' }
+  | { kind: 'draw' }
+  | { kind: 'detail'; id: string }
+  | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
+  | { kind: 'rename' };
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'pendiente', label: 'Por leer' },
+  { id: 'leyendo', label: 'Leyendo' },
+  { id: 'terminado', label: 'Leídos' },
+  { id: 'abandonado', label: 'Abandonados' },
+];
+
+export function App() {
+  const [library, setLibrary] = useState<Library | null>(loadLibrary);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [filter, setFilter] = useState<Filter>('todos');
+  const [sort, setSort] = useState<Sort>('recientes');
+  const [query, setQuery] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (library && !saveLibrary(library)) notify('No se ha podido guardar en este navegador. Exporta una copia por si acaso.');
+  }, [library]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  function notify(msg: string) {
+    setToast(msg);
+  }
+
+  /** Aplica un cambio a la biblioteca; si rompe una regla, lo cuenta en un aviso. */
+  function apply(fn: (lib: Library) => Library, ok?: string): boolean {
+    if (!library) return false;
+    try {
+      setLibrary(fn(library));
+      if (ok) notify(ok);
+      return true;
+    } catch (e) {
+      notify(e instanceof LibraryError ? e.message : 'Algo ha fallado. Inténtalo otra vez.');
+      return false;
+    }
+  }
+
+  if (!library) return <Welcome onDone={(name) => setLibrary(emptyLibrary(name))} />;
+  if (dialog?.kind === 'rename') {
+    return (
+      <Welcome
+        initial={library.owner}
+        onCancel={() => setDialog(null)}
+        onDone={(name) => apply((l) => rename(l, name)) && setDialog(null)}
+      />
+    );
+  }
+
+  const current = currentBook(library);
+  const candidates = drawCandidates(library);
+  const s = stats(library);
+  const books = visibleBooks(library, filter, query, sort);
+  const find = (id: string) => library.books.find((b) => b.id === id);
+
+  const openReview = (book: Book, outcome: Outcome) => setDialog({ kind: 'review', id: book.id, outcome, mode: 'finish' });
+
+  const onImport = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const lib = await importLibrary(file);
+      if (library.books.length && !confirm(`Se va a sustituir tu estantería (${plural(library.books.length, 'libro', 'libros')}) por la de la copia (${plural(lib.books.length, 'libro', 'libros')}). ¿Seguimos?`)) return;
+      setLibrary(lib);
+      notify('Copia importada ✨');
+    } catch (e) {
+      notify(e instanceof LibraryError ? e.message : 'No se ha podido importar el archivo.');
+    } finally {
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  };
+
+  const detail = dialog?.kind === 'detail' ? find(dialog.id) : undefined;
+  const reviewing = dialog?.kind === 'review' ? find(dialog.id) : undefined;
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="brand">
+          <span className="brand-logo" aria-hidden="true">📚</span>
+          <div>
+            <p className="brand-small">La biblioteca de</p>
+            <h1 className="brand-name">{library.owner}</h1>
+          </div>
+        </div>
+        <div className="top-actions">
+          <button type="button" className="btn btn--primary" onClick={() => setDialog({ kind: 'add' })}>
+            <span aria-hidden="true">＋</span> Añadir libro
+          </button>
+          <div className="menu-wrap">
+            <button type="button" className="btn btn--icon" aria-label="Más opciones" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+              ⋯
+            </button>
+            {menu && (
+              <>
+                <div className="menu-veil" onClick={() => setMenu(false)} />
+                <div className="menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'rename' }))}>
+                    ✏️ Cambiar mi nombre
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), exportLibrary(library), notify('Copia descargada'))}>
+                    💾 Exportar copia
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), fileInput.current?.click())}>
+                    📂 Importar copia
+                  </button>
+                </div>
+              </>
+            )}
+            <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => void onImport(e.target.files?.[0])} />
+          </div>
+        </div>
+      </header>
+
+      <main className="content">
+        <NowReading
+          current={current}
+          candidates={candidates.length}
+          onFinish={() => current && openReview(current, 'terminado')}
+          onAbandon={() => current && openReview(current, 'abandonado')}
+          onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
+          onDraw={() => setDialog({ kind: 'draw' })}
+          onAdd={() => setDialog({ kind: 'add' })}
+        />
+
+        <ul className="stats" aria-label="Resumen">
+          <li>
+            <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
+          </li>
+          <li>
+            <strong>{s.pendiente}</strong> por leer
+          </li>
+          <li>
+            <strong>{s.terminado}</strong> {s.terminado === 1 ? 'leído' : 'leídos'}
+          </li>
+          {s.abandonado > 0 && (
+            <li>
+              <strong>{s.abandonado}</strong> {s.abandonado === 1 ? 'abandonado' : 'abandonados'}
+            </li>
+          )}
+          {s.average !== null && (
+            <li>
+              <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
+            </li>
+          )}
+        </ul>
+
+        {library.books.length > 0 && (
+          <div className="toolbar">
+            <div className="chips" role="tablist" aria-label="Filtrar">
+              {FILTERS.map((f) => (
+                <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`chip${filter === f.id ? ' is-on' : ''}`} onClick={() => setFilter(f.id)}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="toolbar-right">
+              <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título o autor…" aria-label="Buscar" />
+              <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
+                <option value="recientes">Recientes</option>
+                <option value="titulo">Título</option>
+                <option value="autor">Autor</option>
+                <option value="puntuacion">Puntuación</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {library.books.length === 0 ? (
+          <div className="empty">
+            <div className="empty-shelf" aria-hidden="true" />
+            <h2>Tu estantería está vacía</h2>
+            <p className="muted">Añade los libros que tienes en casa: escribe el título y te busco la portada.</p>
+            <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
+              Añadir mi primer libro
+            </button>
+          </div>
+        ) : books.length === 0 ? (
+          <p className="empty muted">No hay libros que coincidan.</p>
+        ) : (
+          <Shelf books={books} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
+        )}
+      </main>
+
+      <footer className="foot muted small">
+        Tus libros se guardan en este navegador. Exporta una copia de vez en cuando · BookPlay v{__APP_VERSION__}
+      </footer>
+
+      {dialog?.kind === 'add' && (
+        <AddBook
+          library={library}
+          onClose={() => setDialog(null)}
+          onAdd={(input) => {
+            try {
+              const { library: next, book } = addBook(library, input);
+              setLibrary(next);
+              setDialog(null);
+              notify(`«${book.title}» ya está en tu estantería 📚`);
+            } catch (e) {
+              notify(e instanceof LibraryError ? e.message : 'No se ha podido añadir.');
+            }
+          }}
+        />
+      )}
+
+      {dialog?.kind === 'draw' && (
+        <DrawModal
+          candidates={candidates}
+          onClose={() => setDialog(null)}
+          onDraw={(excluded) => {
+            try {
+              const { library: next, book } = draw(library, excluded);
+              setLibrary(next);
+              return book;
+            } catch (e) {
+              notify(e instanceof LibraryError ? e.message : 'No se ha podido sortear.');
+              return null;
+            }
+          }}
+        />
+      )}
+
+      {detail && (
+        <BookDetail
+          key={detail.id}
+          book={detail}
+          onClose={() => setDialog(null)}
+          onSave={(patch) => apply((l) => updateBook(l, detail.id, patch), 'Cambios guardados') && setDialog(null)}
+          onRemove={() => apply((l) => removeBook(l, detail.id), `«${detail.title}» ha salido de tu estantería`) && setDialog(null)}
+          onFinish={(outcome) => openReview(detail, outcome)}
+          onMarkRead={() => setDialog({ kind: 'review', id: detail.id, outcome: 'terminado', mode: 'markRead' })}
+          onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
+        />
+      )}
+
+      {reviewing && dialog?.kind === 'review' && (
+        <ReviewModal
+          book={reviewing}
+          outcome={dialog.outcome}
+          onClose={() => setDialog(null)}
+          onSave={(review) => {
+            const done =
+              dialog.mode === 'markRead'
+                ? apply((l) => markRead(l, reviewing.id, review), `«${reviewing.title}» marcado como leído`)
+                : apply(
+                    (l) => finish(l, reviewing.id, dialog.outcome, review),
+                    dialog.outcome === 'terminado' ? '¡Un libro más! 🎉 Ya puedes sortear el siguiente' : 'Libro cerrado. Ya puedes sortear el siguiente',
+                  );
+            if (done) setDialog(null);
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
