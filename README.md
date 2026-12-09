@@ -55,6 +55,10 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   minuto no se apunta; si se te olvidó pararlo (más de 3 horas), te pregunta cuánto leíste de
   verdad, y nunca apunta más de 12 horas de golpe. La ficha y la fiesta del final dicen cuántas
   horas le has dedicado a cada libro, y las estadísticas, las del año o el mes.
+- **Calendario de lecturas.** Un mes en el que cada día lleva la portada del libro que más
+  leíste (páginas y tiempo de cronómetro), un +2 si fueron varios y una 🏁 el día que terminaste
+  uno. Al tocar un día ves todos sus libros con lo que leíste de cada uno. Está en el menú ⋯ y
+  junto a la racha.
 - **Progreso por páginas.** En la tarjeta de cada libro que estás leyendo (o en su ficha) apuntas las
   páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
   progreso con el porcentaje. El total de páginas se cambia ahí mismo, por si tu edición no tiene las

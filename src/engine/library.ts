@@ -795,6 +795,17 @@ export function secondsByDay(lib: Library): Map<string, number> {
   return days;
 }
 
+/** Cuánto pesa lo leído un día, para saber qué libro fue «el del día»: un minuto cuenta como una página. */
+const weight = (e: ReadingDay) => e.pages + (e.seconds ?? 0) / 60;
+
+/** Lo leído cada día, libro a libro, del que más se leyó al que menos: para el calendario de portadas. */
+export function booksByDay(lib: Library): Map<string, ReadingDay[]> {
+  const days = new Map<string, ReadingDay[]>();
+  for (const e of lib.log) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  for (const list of days.values()) list.sort((a, b) => weight(b) - weight(a));
+  return days;
+}
+
 /** Segundos que has leído un libro con el cronómetro (sin contar el que está en marcha). */
 export function timeOf(lib: Library, bookId: string): number {
   return lib.log.reduce((n, e) => (e.bookId === bookId ? n + (e.seconds ?? 0) : n), 0);

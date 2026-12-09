@@ -822,6 +822,17 @@ p {
   color: var(--accent-text);
 }
 
+.streak-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.streak-badge.is-cal {
+  background: var(--second-soft);
+  color: var(--second-ink);
+}
+
 /* ---------- Resumen y filtros ---------- */
 .stats {
   list-style: none;
@@ -3838,6 +3849,119 @@ p {
   padding: 2rem 1rem 1rem;
 }
 
+/* ---------- Calendario de portadas ---------- */
+.covercal-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.covercal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.covercal-day {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  font: inherit;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+  container-type: inline-size;
+}
+
+.covercal-day:disabled {
+  cursor: default;
+}
+
+.covercal-day.has-book {
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s;
+}
+
+.covercal-day.has-book:not(:disabled):hover {
+  transform: translateY(-2px) rotate(-1deg);
+}
+
+.covercal-day .cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  aspect-ratio: auto;
+}
+
+.covercal-n {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  min-width: 1.35em;
+  padding: 0 0.25em;
+  border-radius: 999px;
+  font-size: clamp(0.62rem, 2.2vw, 0.8rem);
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.covercal-day.has-book .covercal-n {
+  background: rgb(var(--card-rgb) / 0.88);
+  color: var(--ink);
+}
+
+.covercal-more {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  font-size: clamp(0.58rem, 2vw, 0.72rem);
+  font-weight: 800;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.covercal-done {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: clamp(0.65rem, 2.4vw, 0.9rem);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+}
+
+.covercal-day.is-today {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.covercal-day.is-picked {
+  outline: 3px solid var(--second);
+  outline-offset: 1px;
+}
+
+.covercal-day:focus-visible {
+  outline: 3px solid var(--second);
+}
+
+.covercal-detail ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* ---------- Móvil ---------- */
 @media (max-width: 620px) {
   .top-actions {
@@ -3908,9 +4032,18 @@ p {
   .hero .progress,
   .hero .progress-form,
   .hero .streak-badge,
+  .hero .streak-row,
   .hero .timer {
     align-self: center;
     justify-content: center;
+  }
+
+  .covercal {
+    gap: 4px;
+  }
+
+  .covercal-day {
+    border-radius: 6px;
   }
 
   .hero .progress-form {

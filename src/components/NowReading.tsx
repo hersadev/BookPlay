@@ -30,12 +30,14 @@ interface Props {
   streak: Streak;
   /** Abre las estadísticas, donde está el calendario de la racha. */
   onStreak: () => void;
+  /** Abre el calendario de portadas. */
+  onCalendar: () => void;
 }
 
 const isDrawn = (b: Book) => b.via !== 'elegido';
 
 export function NowReading(props: Props) {
-  const { reading, candidates, startable, onDraw, onPick, onAdd } = props;
+  const { reading, candidates, startable, onDraw, onPick, onAdd, streak, onStreak, onCalendar } = props;
   const drawn = reading.find(isDrawn);
 
   if (reading.length === 0) {
@@ -78,6 +80,7 @@ export function NowReading(props: Props) {
               </div>
             </>
           )}
+          <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />
         </div>
       </section>
     );
@@ -143,6 +146,7 @@ function ReadingCard({
   onTimerStop,
   streak,
   onStreak,
+  onCalendar,
 }: Props & { book: Book; first: boolean }) {
   const drawn = isDrawn(book);
   const other = timer && timer.bookId !== book.id ? reading.find((b) => b.id === timer.bookId)?.title : undefined;
@@ -167,7 +171,7 @@ function ReadingCard({
           onStart={() => onTimerStart(book)}
           onStop={onTimerStop}
         />
-        {first && <StreakBadge streak={streak} onClick={onStreak} />}
+        {first && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
         <div className="hero-actions">
           <button type="button" className="btn btn--primary" onClick={() => onFinish(book)}>
             ¡Lo he terminado!
@@ -179,6 +183,18 @@ function ReadingCard({
         {drawn && reading.length === 1 && <p className="muted small">Hasta que lo termines o lo dejes no se gira otra vez la ruleta, pero puedes empezar otro elegido por ti.</p>}
       </div>
     </article>
+  );
+}
+
+/** La racha, en pequeño, y el acceso al calendario de portadas. */
+function StreakRow({ streak, onStreak, onCalendar }: { streak: Streak; onStreak: () => void; onCalendar: () => void }) {
+  return (
+    <div className="streak-row">
+      <StreakBadge streak={streak} onClick={onStreak} />
+      <button type="button" className="streak-badge is-cal" onClick={onCalendar}>
+        <span aria-hidden="true">📅</span> Calendario
+      </button>
+    </div>
   );
 }
 

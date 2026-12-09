@@ -9,6 +9,7 @@ import { formatDuration, plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import type { ProgressInput } from './components/ReadingProgress';
 import { PickModal } from './components/PickModal';
+import { ReadingCalendar } from './components/ReadingCalendar';
 import { ReviewModal } from './components/ReviewModal';
 import { BookShelf, Shelf } from './components/Shelf';
 import { ShelfGroups } from './components/ShelfGroups';
@@ -83,7 +84,8 @@ type Dialog =
   | { kind: 'install' }
   | { kind: 'stats'; year?: number }
   | { kind: 'summary'; year: number }
-  | { kind: 'look' };
+  | { kind: 'look' }
+  | { kind: 'calendar' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -348,6 +350,9 @@ export function App() {
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'stats' }))}>
                     📊 Estadísticas y reto
                   </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'calendar' }))}>
+                    📅 Calendario de lecturas
+                  </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'look' }))}>
                     🎨 Colores y modo noche
                   </button>
@@ -444,6 +449,7 @@ export function App() {
             onTimerStop={timerStop}
             streak={readingStreak}
             onStreak={() => setDialog({ kind: 'stats' })}
+            onCalendar={() => setDialog({ kind: 'calendar' })}
           />
 
           <ul className="stats" aria-label="Resumen">
@@ -728,6 +734,8 @@ export function App() {
       {dialog?.kind === 'summary' && (
         <SummaryModal library={library} year={dialog.year} notify={notify} onClose={() => setDialog({ kind: 'stats', year: dialog.year })} />
       )}
+
+      {dialog?.kind === 'calendar' && <ReadingCalendar library={library} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onClose={() => setDialog(null)} />}
 
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 

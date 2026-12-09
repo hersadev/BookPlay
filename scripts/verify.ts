@@ -48,6 +48,7 @@ import {
   stopTimer,
   timeOf,
   timerSeconds,
+  booksByDay,
   secondsByDay,
   MIN_SESSION,
   MAX_SESSION,
@@ -907,14 +908,14 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(readingYears(parseLibrary({ owner: 'A', books: [], log: [{ date: '2025-05-05', bookId: 'x', pages: 3 }] }), at('2027-01-01T12:00:00')).includes(2025), 'los años con diario salen en las estadísticas');
 }
 
-// --- Cronómetro de lectura ---
+// --- Cronómetro de lectura y calendario de portadas ---
 {
   const at = (iso: string) => new Date(iso);
   let r = emptyLibrary('Ana');
   r = addBook(r, { title: 'Uno', pages: 300 }).library;
   r = addBook(r, { title: 'Dos', pages: 200 }).library;
   r = addBook(r, { title: 'Tres' }).library;
-  const [, dos, uno] = r.books;
+  const [tres, dos, uno] = r.books;
   throws(() => startTimer(r, uno.id), 'el cronómetro solo va con libros en lectura');
   r = start(r, uno.id, at('2027-05-01T09:00:00')).library;
   r = start(r, dos.id, at('2027-05-01T09:00:00')).library;
@@ -965,7 +966,13 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   const redrawn = redraw(startTimer(d.library, d.book.id, at('2027-05-06T11:00:00')), [], () => 0, at('2027-05-06T11:05:00'));
   ok(redrawn.library.timer === null && timeOf(redrawn.library, d.book.id) === 0, 'otra oportunidad descarta el cronómetro del rechazado');
 
+  // Calendario: el libro del día es el que más se leyó (un minuto cuenta como una página).
   r = stopTimer(r, at('2027-05-06T10:30:00'));
+  r = start(r, tres.id, at('2027-05-06T09:00:00')).library;
+  r = advance(r, tres.id, 20, undefined, at('2027-05-06T21:00:00'));
+  const day = booksByDay(r).get('2027-05-06')!;
+  ok(day.length === 2 && day[0].bookId === uno.id && day[1].bookId === tres.id, 'el libro del día es el que más se leyó');
+  ok(booksByDay(r).get('2027-05-01')![0].bookId === uno.id && booksByDay(r).get('2027-05-02')![0].bookId === dos.id, '45 minutos ganan a 30, y cada día tiene el suyo');
 
   // Horas en las estadísticas y en las copias.
   ok(yearStats(r, 2027, 4).secondsRead === r.log.reduce((n, e) => n + (e.seconds ?? 0), 0), 'horas leídas del mes');
