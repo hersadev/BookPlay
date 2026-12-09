@@ -189,9 +189,9 @@ function ReadingCard({
   return (
     <article className={`hero hero--reading${compact ? ' hero--card' : ''}${drawn ? ' is-drawn' : ' is-chosen'}`} aria-label={book.title}>
       {compact ? (
-        <div className="card-head">
+        <div className="reading-card-head">
           {cover}
-          <div className="card-title">{head}</div>
+          <div className="reading-card-title">{head}</div>
         </div>
       ) : (
         cover

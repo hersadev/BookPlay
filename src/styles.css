@@ -730,7 +730,8 @@ p {
   bottom: -26px;
 }
 
-.card-head {
+/* Nombres propios: .card-head ya lo usan las tarjetas de estadísticas, con wrap y centrado. */
+.reading-card-head {
   display: flex;
   align-items: flex-start;
   gap: 0.8rem;
@@ -742,16 +743,19 @@ p {
   width: 64px;
 }
 
-.card-title {
+.reading-card-title {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
 }
 
-.card-title h2 {
+/* Siempre el alto de dos líneas, para que el progreso salga a la misma altura en todas las fichas. */
+.reading-card-title h2 {
   font-size: 1.1rem;
   line-height: 1.2;
+  min-height: 2.4em;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -759,22 +763,33 @@ p {
   overflow: hidden;
 }
 
-.card-title .hero-author,
-.card-title .muted {
+.reading-card-title .hero-author,
+.reading-card-title .muted {
   font-size: 0.85rem;
 }
 
-.card-title .eyebrow {
+/* El autor en una sola línea, para que todas las cabeceras midan parecido. */
+.reading-card-title .hero-author {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reading-card-title .eyebrow {
   font-size: 0.7rem;
 }
 
+/* La fila estira todas las fichas a la altura de la más alta: el texto ocupa
+   el sitio que sobra y los botones bajan al pie, así no queda hueco debajo. */
 .hero--card .hero-text {
+  flex: 1;
   gap: 0.25rem;
 }
 
 .hero--card .hero-actions {
   gap: 0.4rem;
-  margin: 0.3rem 0 0;
+  margin: auto 0 0;
+  padding-top: 0.3rem;
 }
 
 .timer--compact .timer-btn {
