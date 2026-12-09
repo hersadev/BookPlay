@@ -1,11 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { daysSince, type BookPatch } from '../engine/library';
 import type { Book, Outcome } from '../types';
 import { formatIsbn } from '../engine/isbn';
 import { BookFacts, factsOf, readFacts } from './BookFacts';
 import { Cover } from './Cover';
 import { FillButton } from './FillButton';
-import { CoverPicker } from './CoverPicker';
+import { CoverButtons, CoverPicker, type CoverPickerHandle } from './CoverPicker';
 import { formatDate, formatTomo, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
 import { Modal } from './Modal';
 import { Quotes } from './Quotes';
@@ -66,6 +66,7 @@ export function BookDetail({
   const [tags, setTags] = useState(book.tags);
   const [seriesDraft, setSeriesDraft] = useState(() => seriesDraftOf(book.series));
   const [nonce, setNonce] = useState(0);
+  const picker = useRef<CoverPickerHandle>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const closed = book.status === 'terminado' || book.status === 'abandonado';
@@ -88,9 +89,7 @@ export function BookDetail({
       <div className="detail">
         <div className="detail-cover">
           <Cover title={title || book.title} author={author} cover={cover} className="cover--lg" />
-          <button type="button" className="btn btn--soft btn--sm" onClick={() => setNonce((n) => n + 1)}>
-            Cambiar portada
-          </button>
+          <CoverButtons cover={cover} onSearch={() => setNonce((n) => n + 1)} onPhoto={() => picker.current?.takePhoto()} />
         </div>
 
         <div className="detail-body">
@@ -154,9 +153,10 @@ export function BookDetail({
         </div>
       </div>
 
-      <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} />
+      {/* Justo debajo de la ficha, antes de las citas: así queda cerca de los botones de la portada. */}
+      <CoverPicker ref={picker} title={title} author={author} value={cover} searchNonce={nonce} reveal onPick={(c) => setCover(c)} />
 
-      <CoverPicker title={title} author={author} value={cover} searchNonce={nonce} onPick={(c) => setCover(c)} />
+      <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} />
 
       <div className="detail-status">
         {book.status === 'leyendo' && (

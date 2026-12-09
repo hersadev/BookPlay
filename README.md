@@ -16,6 +16,9 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   si hay cupo, en Google Books. Eliges la portada de tu edición o te inventa una pastel con el título.
   Si tu edición no aparece, «📷 Hazle una foto» usa una foto del libro: se recorta con forma de
   portada y se guarda reducida (unos 20–40 KB), así que viaja dentro de las copias.
+  La portada de un libro que ya tienes se cambia desde su ficha: «🔎 Buscar otra portada» o
+  «📷 Hacerle una foto». Si una foto antigua se guardó demasiado pequeña, la ficha avisa de que
+  se ve borrosa.
   Puedes marcar los libros que ya habías leído para que no entren en el sorteo.
 - **Páginas, año y sinopsis solos.** Al elegir la portada (o al escanear el ISBN) se rellenan las
   páginas, el año de publicación y la sinopsis desde Open Library (Google Books si falta algo).

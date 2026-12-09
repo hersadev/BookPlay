@@ -11,8 +11,14 @@ import { quadSize, warpQuad, type Quad } from '../engine/perspective';
 /** Medidas de la portada guardada: el doble de lo que ocupa la grande en pantalla. */
 export const COVER_W = 360;
 export const COVER_H = 540;
-/** Lado largo máximo de la foto con la que se trabaja: de sobra para una portada de 540 px. */
-const WORK_MAX = 1600;
+/**
+ * Lado largo máximo de la foto con la que se trabaja. Generoso a propósito: si el libro sale
+ * pequeño en la foto (hecha de lejos o con la mesa alrededor), el recorte aún llega a los
+ * 540 px de la portada y no se ve borroso en la estantería.
+ */
+const WORK_MAX = 2400;
+/** Por debajo de este ancho una portada propia se ve borrosa en la estantería de un móvil. */
+export const BLURRY_WIDTH = 200;
 /** Calidades que se prueban, de mejor a peor, hasta que la foto cabe. */
 const QUALITIES = [0.8, 0.7, 0.6, 0.5, 0.4];
 
@@ -74,6 +80,18 @@ export async function openPhoto(file: Blob | string): Promise<HTMLCanvasElement>
     return canvas;
   } finally {
     img.close();
+  }
+}
+
+/** Ancho en píxeles de una portada propia ya guardada (0 si no se puede leer). */
+export async function photoWidth(cover: string): Promise<number> {
+  try {
+    const img = new Image();
+    img.src = cover;
+    await img.decode();
+    return img.naturalWidth;
+  } catch {
+    return 0;
   }
 }
 

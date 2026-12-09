@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { searchCovers, type CoverResult } from '../services/covers';
-import { isPhoto, openPhoto } from '../services/photoCover';
+import { BLURRY_WIDTH, isPhoto, openPhoto, photoWidth } from '../services/photoCover';
 import { Cover } from './Cover';
 import { CropEditor, type Crop } from './CropEditor';
 import type { Quad } from '../engine/perspective';
+
+/** Lo que el padre puede pedirle al selector desde sus propios botones. */
+export interface CoverPickerHandle {
+  /** Abre la cámara o la galería. Hay que llamarlo dentro del clic: si no, el móvil no la abre. */
+  takePhoto: () => void;
+}
 
 interface Props {
   title: string;
@@ -14,11 +20,14 @@ interface Props {
   searchNonce: number;
   /** Marca sola la primera portada encontrada (al añadir un libro nuevo). */
   autoPick?: boolean;
+  /** Lleva la vista hasta el selector al buscar (en el detalle queda lejos del botón). */
+  reveal?: boolean;
+  ref?: Ref<CoverPickerHandle>;
 }
 
 type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; results: CoverResult[] };
 
-export function CoverPicker({ title, author, value, onPick, searchNonce, autoPick }: Props) {
+export function CoverPicker({ title, author, value, onPick, searchNonce, autoPick, reveal, ref }: Props) {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const query = useRef({ title, author });
   query.current = { title, author };
@@ -30,6 +39,8 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
   const [photo, setPhoto] = useState<string | null>(() => (isPhoto(value) ? value : null));
   const [photoState, setPhotoState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const fileInput = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => ({ takePhoto: () => fileInput.current?.click() }), []);
 
   // La foto original y el último recorte, para poder volver a ajustar los bordes sin repetirla.
   const [crop, setCrop] = useState<Omit<Crop, 'cover'> | null>(null);
@@ -53,7 +64,12 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
     if (!photo) return;
     setPhotoState({ busy: true });
     try {
-      setEditing({ photo: await openPhoto(photo) });
+      // Sin la foto original se parte de la portada guardada entera: el recorte de partida
+      // (metido hacia dentro) la encogería un poco más cada vez que se ajusta.
+      const saved = await openPhoto(photo);
+      const { width: w, height: h } = saved;
+      const whole: Quad = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+      setEditing({ photo: saved, quad: whole });
       setPhotoState({ busy: false });
     } catch (e) {
       setPhotoState({ busy: false, error: e instanceof Error ? e.message : 'No he podido abrir tu foto.' });
@@ -99,17 +115,39 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
     return () => ctrl.abort();
   }, [searchNonce]);
 
-  if (state.kind === 'idle') return null;
+  // Al buscar, el selector aparece debajo de todo el detalle: se baja hasta él para que se vea.
+  const showing = state.kind === 'loading';
+  useEffect(() => {
+    if (!reveal || !showing) return;
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    root.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  }, [reveal, showing]);
+
+  if (state.kind === 'idle') {
+    // Sin búsqueda aún solo hace falta lo de la foto, por si se pide desde fuera.
+    return (
+      <>
+        {photoState.busy && (
+          <div className="picker-status" ref={root}>
+            <span className="spinner" aria-hidden="true" /> Preparando la foto…
+          </div>
+        )}
+        {photoError}
+        {photoInput}
+        {editor}
+      </>
+    );
+  }
   if (state.kind === 'loading') {
     return (
-      <div className="picker-status">
+      <div className="picker-status" ref={root}>
         <span className="spinner" aria-hidden="true" /> Buscando portadas…
       </div>
     );
   }
   if (state.kind === 'error') {
     return (
-      <div className="picker">
+      <div className="picker" ref={root}>
         <p className="picker-status picker-status--error">{state.message} Puedes guardarlo sin portada o hacerle una foto a tu libro.</p>
         <div className="picker-grid" role="listbox" aria-label="Tu portada">
           {photo && (
@@ -136,7 +174,7 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
   }
 
   return (
-    <div className="picker">
+    <div className="picker" ref={root}>
       <p className="picker-hint">
         {state.results.length
           ? 'Elige la portada que tienes en casa (si no está tu edición, hazle una foto):'
@@ -205,5 +243,38 @@ function PhotoTile({ busy, again, onClick }: { busy: boolean; again: boolean; on
       {busy ? <span className="spinner" aria-hidden="true" /> : <span className="picker-photo-icon" aria-hidden="true">📷</span>}
       <span className="picker-photo-label">{busy ? 'Preparando…' : again ? 'Otra foto' : 'Hazle una foto'}</span>
     </button>
+  );
+}
+
+/** Si la portada es una foto propia guardada tan pequeña que se ve borrosa (las de antes del recorte). */
+function useBlurryPhoto(cover: string | null): boolean {
+  const [blurry, setBlurry] = useState(false);
+  useEffect(() => {
+    setBlurry(false);
+    if (!cover || !isPhoto(cover)) return;
+    let live = true;
+    void photoWidth(cover).then((w) => live && setBlurry(w > 0 && w < BLURRY_WIDTH));
+    return () => {
+      live = false;
+    };
+  }, [cover]);
+  return blurry;
+}
+
+/** Botones para cambiar la portada de un libro que ya está en la estantería, bajo la portada grande. */
+export function CoverButtons({ cover, onSearch, onPhoto }: { cover: string | null; onSearch: () => void; onPhoto: () => void }) {
+  const blurry = useBlurryPhoto(cover);
+  return (
+    <>
+      <div className="cover-buttons">
+        <button type="button" className="btn btn--soft btn--sm" onClick={onSearch}>
+          🔎 Buscar otra portada
+        </button>
+        <button type="button" className="btn btn--soft btn--sm" onClick={onPhoto}>
+          📷 Hacerle una foto
+        </button>
+      </div>
+      {blurry && <p className="note small cover-blurry">Esta foto se guardó muy pequeña y se ve borrosa. Hazle otra y quedará nítida.</p>}
+    </>
   );
 }

@@ -813,9 +813,18 @@ p {
   animation: rise 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 
-.book:hover,
+/*
+ * El libro se levanta y se ladea al pasar el ratón. En pantallas táctiles el :hover se queda
+ * pegado tras tocarlo, y una portada girada se remuestrea y se ve borrosa: allí no se ladea.
+ */
 .book:focus-visible {
   transform: translateY(-8px) rotate(-1.5deg);
+}
+
+@media (hover: hover) {
+  .book:hover {
+    transform: translateY(-8px) rotate(-1.5deg);
+  }
 }
 
 .book--abandonado .cover {
@@ -1878,6 +1887,19 @@ p {
   flex-direction: column;
   align-items: center;
   gap: 0.7rem;
+}
+
+/* Buscar otra portada o hacerle una foto, bajo la portada grande del detalle. */
+.cover-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.cover-blurry {
+  max-width: 220px;
+  text-align: center;
 }
 
 .detail-body {
