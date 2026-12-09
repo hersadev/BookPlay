@@ -5,6 +5,7 @@
  *   - con un libro de la ruleta en lectura no se gira otra vez hasta terminarlo o abandonarlo,
  *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
  *   - el cronómetro de lectura: tiempo por libro y por día, también pasada la medianoche
+ *   - las curiosidades de Wikipedia: qué artículo se elige y qué frases se sacan
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
@@ -98,6 +99,7 @@ import { tidyDescription } from '../src/services/bookInfo';
 import { clampQuad, defaultQuad, isConvex, mapPoint, quadSize, rotateQuad, squareToQuad, warpQuad, type Quad } from '../src/engine/perspective';
 import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
 import { looksSpanish, splitForTranslation } from '../src/services/translate';
+import { extractFacts, rankHits, splitSentences } from '../src/services/curiosities';
 import type { Library, Trato } from '../src/types';
 
 let failures = 0;
@@ -989,6 +991,41 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(bad.books[1].via === 'ruleta' && bad.books[0].via === null, 'sin saber de dónde salió, una lectura cuenta como de la ruleta');
   ok(JSON.stringify(bad.log) === JSON.stringify([{ date: '2027-01-01', bookId: 'b', pages: 0, seconds: 120 }]), 'el tiempo del diario se limpia');
   ok(parseLibrary({ owner: 'A', books: [{ id: 'b', title: 'B', status: 'leyendo' }], timer: { bookId: 'b', since: '2999-01-01T00:00:00Z' } }).timer === null, 'un cronómetro del futuro se descarta');
+}
+
+// --- Curiosidades de Wikipedia ---
+{
+  const ss = splitSentences('J. R. R. Tolkien nació en 1892. Vivió en Oxford con el Sr. Lewis (m. 1963). Fin');
+  ok(ss[0] === 'J. R. R. Tolkien nació en 1892.' && ss.length === 3, `las iniciales no cortan frases (${JSON.stringify(ss)})`);
+  ok(ss[2] === 'Fin', 'la última frase, aunque no lleve punto');
+
+  const text = [
+    'Rebeca (título original Rebecca) es una novela de Daphne du Maurier publicada en 1938.\u200b Fue un gran éxito.',
+    '== Argumento ==',
+    'La novela está narrada por una joven cuyo nombre nunca se revela a lo largo de todo el libro.',
+    'Esta frase no se entiende sin la anterior porque habla de algo que no se ha dicho todavía aquí.',
+    '== Recepción ==',
+    'En Estados Unidos ganó el National Book Award como novela favorita de 1938, y se adaptó al cine.',
+    'Lista corta sin punto',
+    '== Obras ==',
+    'Rebeca (Rebecca, 1938), trad. de Fulano, publicada por una editorial en 1940 y reeditada.',
+    '=== Novelas ===',
+    'Mi prima Raquel (My Cousin Rachel, 1951), trad. de Mengano, publicada por otra editorial.',
+    '== Referencias ==',
+    'Du Maurier, D. (1938). Rebecca. Londres: Gollancz. Una referencia larga que acaba en punto.',
+  ].join('\n');
+  const f = extractFacts(text);
+  ok(f.summary.startsWith('Rebeca (título original') && f.summary.endsWith('Fue un gran éxito.'), 'el resumen es el primer párrafo, sin espacios invisibles');
+  ok(f.facts[0]?.startsWith('En Estados Unidos ganó'), 'la curiosidad con premios y cifras va primero');
+  ok(f.facts.some((x) => x.includes('nunca se revela')), 'entran frases sueltas del artículo');
+  ok(!f.facts.some((x) => x.startsWith('Esta frase')), 'fuera las frases que necesitan contexto');
+  ok(!f.facts.some((x) => /trad\.|Gollancz|Lista corta/.test(x)), 'fuera listas de obras (y sus subsecciones), referencias y líneas sueltas');
+
+  const hits = ['Daphne du Maurier', 'Rebeca (novela)', 'Rebeca', 'Anexo:Obras de Daphne du Maurier'].map((title) => ({ title, lang: 'es' as const }));
+  const book = rankHits(hits, 'Rebeca', true);
+  ok(book[0].title === 'Rebeca (novela)', 'para un libro gana el artículo «(novela)» con su nombre');
+  ok(!book.some((h) => h.title.startsWith('Anexo')), 'los anexos no se ofrecen');
+  ok(rankHits(hits, 'Daphne du Maurier')[0].title === 'Daphne du Maurier', 'para el autor gana su artículo');
 }
 
 if (failures) {

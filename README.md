@@ -55,6 +55,11 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   minuto no se apunta; si se te olvidó pararlo (más de 3 horas), te pregunta cuánto leíste de
   verdad, y nunca apunta más de 12 horas de golpe. La ficha y la fiesta del final dicen cuántas
   horas le has dedicado a cada libro, y las estadísticas, las del año o el mes.
+- **Curiosidades.** Desde la tarjeta de lectura o la ficha, «✨ Curiosidades» busca en Wikipedia
+  el libro o su autor y enseña de qué va y unas cuantas frases curiosas (premios, adaptaciones,
+  ventas, cómo se escribió…), de tres en tres. Si no es el artículo que buscabas, «¿No es este?»
+  prueba con el siguiente, y se puede buscar otra cosa (un personaje, un lugar…). Si no hay
+  artículo en español, usa el inglés y lo traduce como las sinopsis.
 - **Calendario de lecturas.** Un mes en el que cada día lleva la portada del libro que más
   leíste (páginas y tiempo de cronómetro), un +2 si fueron varios y una 🏁 el día que terminaste
   uno. Al tocar un día ves todos sus libros con lo que leíste de cada uno. Está en el menú ⋯ y
@@ -110,7 +115,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cronómetro, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cronómetro, curiosidades, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
@@ -122,6 +127,8 @@ npm run dev      # http://localhost:5176
 - `src/services/bookInfo.ts` y `src/services/fillInfo.ts`: sinopsis de Open Library (limpia de
   Markdown y HTML) y «Completar» para libros que ya están en la estantería.
 - `src/services/translate.ts`: detecta si la sinopsis no está en español y la traduce.
+- `src/services/curiosities.ts`: busca el libro o el autor en Wikipedia y saca el resumen y las
+  frases más curiosas del artículo.
 - `src/services/look.ts`: tema, modo noche y vista; `index.html` lo aplica antes de pintar.
   Los colores son variables CSS al principio de `src/styles.css`.
 - `src/engine/spines.ts`: grosor de los lomos y reparto en baldas.

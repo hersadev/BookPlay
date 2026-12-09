@@ -3,6 +3,7 @@ import { AddBook } from './components/AddBook';
 import { AppearanceModal } from './components/AppearanceModal';
 import { BookDetail } from './components/BookDetail';
 import { Celebration } from './components/Celebration';
+import { CuriositiesModal } from './components/CuriositiesModal';
 import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
 import { formatDuration, plural } from './components/format';
@@ -85,6 +86,8 @@ type Dialog =
   | { kind: 'stats'; year?: number }
   | { kind: 'summary'; year: number }
   | { kind: 'look' }
+  /** `fromDetail`: al cerrar se vuelve a la ficha del libro. */
+  | { kind: 'curious'; id: string; fromDetail?: boolean }
   | { kind: 'calendar' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
@@ -447,6 +450,7 @@ export function App() {
             timeOf={(b) => timeOf(library, b.id)}
             onTimerStart={timerStart}
             onTimerStop={timerStop}
+            onCuriosities={(b) => setDialog({ kind: 'curious', id: b.id })}
             streak={readingStreak}
             onStreak={() => setDialog({ kind: 'stats' })}
             onCalendar={() => setDialog({ kind: 'calendar' })}
@@ -643,6 +647,7 @@ export function App() {
           timerOther={library.timer && library.timer.bookId !== detail.id ? find(library.timer.bookId)?.title : undefined}
           onTimerStart={() => timerStart(detail)}
           onTimerStop={timerStop}
+          onCuriosities={() => setDialog({ kind: 'curious', id: detail.id, fromDetail: true })}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
           onProgress={progressOf(detail.id)}
           readToday={pagesOn(library, detail.id, today)}
@@ -734,6 +739,8 @@ export function App() {
       {dialog?.kind === 'summary' && (
         <SummaryModal library={library} year={dialog.year} notify={notify} onClose={() => setDialog({ kind: 'stats', year: dialog.year })} />
       )}
+
+      {dialog?.kind === 'curious' && find(dialog.id) && <CuriositiesModal book={find(dialog.id)!} onClose={() => setDialog(dialog.fromDetail ? { kind: 'detail', id: dialog.id } : null)} />}
 
       {dialog?.kind === 'calendar' && <ReadingCalendar library={library} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onClose={() => setDialog(null)} />}
 

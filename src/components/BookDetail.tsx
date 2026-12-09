@@ -32,6 +32,8 @@ interface Props {
   timerOther?: string;
   onTimerStart: () => void;
   onTimerStop: () => void;
+  /** Abre el buscador de curiosidades del libro y su autor. */
+  onCuriosities: () => void;
   onBackToPending: () => void;
   onProgress: (input: ProgressInput) => boolean;
   /** Páginas de este libro apuntadas hoy. */
@@ -67,6 +69,7 @@ export function BookDetail({
   timerOther,
   onTimerStart,
   onTimerStop,
+  onCuriosities,
   onBackToPending,
   onProgress,
   readToday,
@@ -219,6 +222,9 @@ export function BookDetail({
             Volver a «por leer»
           </button>
         )}
+        <button type="button" className="btn btn--soft" onClick={onCuriosities}>
+          ✨ Curiosidades
+        </button>
       </div>
 
       <div className="actions actions--split">

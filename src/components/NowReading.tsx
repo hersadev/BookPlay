@@ -27,6 +27,7 @@ interface Props {
   timeOf: (book: Book) => number;
   onTimerStart: (book: Book) => void;
   onTimerStop: () => void;
+  onCuriosities: (book: Book) => void;
   streak: Streak;
   /** Abre las estadísticas, donde está el calendario de la racha. */
   onStreak: () => void;
@@ -144,6 +145,7 @@ function ReadingCard({
   timeOf,
   onTimerStart,
   onTimerStop,
+  onCuriosities,
   streak,
   onStreak,
   onCalendar,
@@ -178,6 +180,9 @@ function ReadingCard({
           </button>
           <button type="button" className="btn btn--ghost" onClick={() => onAbandon(book)}>
             Lo dejo
+          </button>
+          <button type="button" className="btn btn--soft" onClick={() => onCuriosities(book)}>
+            ✨ Curiosidades
           </button>
         </div>
         {drawn && reading.length === 1 && <p className="muted small">Hasta que lo termines o lo dejes no se gira otra vez la ruleta, pero puedes empezar otro elegido por ti.</p>}
