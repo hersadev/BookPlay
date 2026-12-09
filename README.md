@@ -55,6 +55,10 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   minuto no se apunta; si se te olvidó pararlo (más de 3 horas), te pregunta cuánto leíste de
   verdad, y nunca apunta más de 12 horas de golpe. La ficha y la fiesta del final dicen cuántas
   horas le has dedicado a cada libro, y las estadísticas, las del año o el mes.
+- **Velocidad de lectura.** Con los días en los que apuntas páginas y usas el cronómetro, la app
+  sabe a cuántas páginas por hora lees (hace falta al menos un cuarto de hora cronometrado). La
+  tarjeta de lectura y la ficha dicen cuánto te falta para terminar el libro, con la velocidad de
+  ese libro o, si aún no hay datos, con tu media; las estadísticas, tu velocidad del año o del mes.
 - **Curiosidades.** Desde la tarjeta de lectura o la ficha, «✨ Curiosidades» busca en Wikipedia
   el libro o su autor y enseña de qué va y unas cuantas frases curiosas (premios, adaptaciones,
   ventas, cómo se escribió…), de tres en tres. Si no es el artículo que buscabas, «¿No es este?»

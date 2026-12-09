@@ -1,4 +1,4 @@
-import type { Streak } from '../engine/library';
+import type { Pace, Streak } from '../engine/library';
 import type { Book, Timer } from '../types';
 import { Cover } from './Cover';
 import { plural, readingFor } from './format';
@@ -27,6 +27,8 @@ interface Props {
   timeOf: (book: Book) => number;
   onTimerStart: (book: Book) => void;
   onTimerStop: () => void;
+  /** Velocidad de lectura de cada libro y lo que le queda. */
+  paceOf: (book: Book) => Pace | null;
   onCuriosities: (book: Book) => void;
   streak: Streak;
   /** Abre las estadísticas, donde está el calendario de la racha. */
@@ -158,6 +160,7 @@ function ReadingCard({
   timeOf,
   onTimerStart,
   onTimerStop,
+  paceOf,
   onCuriosities,
   streak,
   onStreak,
@@ -195,7 +198,7 @@ function ReadingCard({
       )}
       <div className="hero-text">
         {!compact && head}
-        <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} />
+        <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} pace={paceOf(book)} />
         <ReadingTimer
           timer={timer?.bookId === book.id ? timer : null}
           total={timeOf(book)}

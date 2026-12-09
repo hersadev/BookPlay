@@ -2796,6 +2796,21 @@ p {
   color: var(--ink);
 }
 
+/* Velocidad de lectura (con el cronómetro) y lo que falta para terminarlo. */
+.pace {
+  margin: 0;
+  width: 100%;
+}
+
+.pace strong {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.pace-whose {
+  opacity: 0.75;
+}
+
 .progress-form {
   display: flex;
   flex-direction: column;

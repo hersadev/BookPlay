@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { cleanPages, progress } from '../engine/library';
+import { cleanPages, progress, type Pace } from '../engine/library';
+import { formatDuration } from './format';
 import type { Book } from '../types';
 
 /** Lo que se apunta: páginas leídas o la página por la que vas, y qué día. */
@@ -17,6 +18,8 @@ interface Props {
   today: number;
   /** Devuelve `true` si se ha guardado (si no, el aviso ya cuenta por qué). */
   onSave: (input: ProgressInput) => boolean;
+  /** Velocidad de lectura y lo que queda, si hay datos del cronómetro. */
+  pace?: Pace | null;
 }
 
 const fmt = (n: number) => n.toLocaleString('es-ES');
@@ -26,7 +29,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES');
  * páginas has leído (o por cuál vas). El total se puede cambiar ahí mismo, por si tu edición
  * no tiene las mismas páginas que la de internet.
  */
-export function ReadingProgress({ book, today, onSave }: Props) {
+export function ReadingProgress({ book, today, onSave, pace }: Props) {
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<ProgressInput['mode']>('avance');
   const [value, setValue] = useState('');
@@ -139,6 +142,7 @@ export function ReadingProgress({ book, today, onSave }: Props) {
   }
 
   const todayNote = today > 0 && <span className="progress-today">Hoy: +{fmt(today)} págs.</span>;
+  const paceNote = pace && <PaceNote pace={pace} />;
 
   if (!p) {
     return (
@@ -148,6 +152,7 @@ export function ReadingProgress({ book, today, onSave }: Props) {
         <button type="button" className="btn btn--soft btn--sm" onClick={open}>
           ＋ Apuntar lectura
         </button>
+        {paceNote}
       </div>
     );
   }
@@ -180,6 +185,26 @@ export function ReadingProgress({ book, today, onSave }: Props) {
           ＋ Apuntar lectura
         </button>
       </div>
+      {paceNote}
     </div>
+  );
+}
+
+/** «⚡ 32 págs./hora (tu media) · para terminarlo, unas 4 h 10 min». */
+function PaceNote({ pace }: { pace: Pace }) {
+  const whose = pace.own ? 'con este libro' : 'tu media';
+  return (
+    <p className="pace muted small" title={`Velocidad calculada con el cronómetro (${whose})`}>
+      <span aria-hidden="true">⚡</span> {fmt(pace.pagesPerHour)} págs./hora <span className="pace-whose">({whose})</span>
+      {pace.secondsLeft !== null &&
+        (pace.pagesLeft === 0 ? (
+          <> · ¡en la última página!</>
+        ) : (
+          <>
+            {' '}
+            · para terminarlo, <strong>{pace.secondsLeft < 60 ? 'unos minutos' : `${pace.secondsLeft < 3600 ? 'unos' : 'unas'} ${formatDuration(pace.secondsLeft)}`}</strong>
+          </>
+        ))}
+    </p>
   );
 }

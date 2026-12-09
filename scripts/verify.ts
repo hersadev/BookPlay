@@ -5,6 +5,7 @@
  *   - con un libro de la ruleta en lectura no se gira otra vez hasta terminarlo o abandonarlo,
  *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
  *   - el cronómetro de lectura: tiempo por libro y por día, también pasada la medianoche
+ *   - la velocidad de lectura y el tiempo que falta para terminar un libro
  *   - las curiosidades de Wikipedia: qué artículo se elige y qué frases se sacan
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
@@ -92,6 +93,10 @@ import {
   pagesOn,
   shiftDay,
   streak,
+  MIN_SPEED_SECONDS,
+  pace,
+  readingSpeed,
+  speedOf,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
@@ -993,6 +998,58 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(bad.books[1].via === 'ruleta' && bad.books[0].via === null, 'sin saber de dónde salió, una lectura cuenta como de la ruleta');
   ok(JSON.stringify(bad.log) === JSON.stringify([{ date: '2027-01-01', bookId: 'b', pages: 0, seconds: 120 }]), 'el tiempo del diario se limpia');
   ok(parseLibrary({ owner: 'A', books: [{ id: 'b', title: 'B', status: 'leyendo' }], timer: { bookId: 'b', since: '2999-01-01T00:00:00Z' } }).timer === null, 'un cronómetro del futuro se descarta');
+}
+
+// --- Velocidad de lectura ---
+{
+  const at = (iso: string) => new Date(iso);
+  let r = emptyLibrary('Ana');
+  r = addBook(r, { title: 'Rápido', pages: 300 }).library;
+  r = addBook(r, { title: 'Lento', pages: 400 }).library;
+  r = addBook(r, { title: 'Sin total' }).library;
+  const [sinTotal, lento, rapido] = r.books;
+  for (const b of r.books) r = start(r, b.id, at('2027-03-01T08:00:00')).library;
+  ok(speedOf(r) === null && pace(r, rapido) === null, 'sin cronómetro no hay velocidad');
+
+  // Rápido: 30 páginas en media hora (60 págs./hora).
+  r = startTimer(r, rapido.id, at('2027-03-01T10:00:00'));
+  r = stopTimer(r, at('2027-03-01T10:30:00'));
+  r = advance(r, rapido.id, 30, undefined, at('2027-03-01T10:31:00'));
+  ok(speedOf(r, rapido.id)?.pagesPerHour === 60, 'páginas por hora con el tiempo y las páginas del mismo día');
+  const p = pace(r, r.books.find((b) => b.id === rapido.id)!);
+  ok(p?.own && p.pagesLeft === 270 && p.secondsLeft === 270 * 60, 'lo que falta, a esa velocidad');
+
+  // Un libro sin datos propios usa la media.
+  const pl = pace(r, r.books.find((b) => b.id === lento.id)!);
+  ok(pl && !pl.own && pl.pagesPerHour === 60 && pl.pagesLeft === 400, 'sin datos del libro, la velocidad de todos');
+  ok(pace(r, r.books.find((b) => b.id === sinTotal.id)!)?.secondsLeft === null, 'sin total de páginas no se sabe lo que falta');
+
+  // Poco tiempo no basta para dar una velocidad.
+  ok(readingSpeed([{ date: '2027-03-01', bookId: 'x', pages: 10, seconds: MIN_SPEED_SECONDS - 60 }]) === null, 'con menos de un rato cronometrado, sin velocidad');
+  // Días con páginas pero sin cronómetro (o al revés) no cuentan.
+  ok(
+    readingSpeed([
+      { date: '2027-03-01', bookId: 'x', pages: 20, seconds: 1800 },
+      { date: '2027-03-02', bookId: 'x', pages: 50 },
+      { date: '2027-03-03', bookId: 'x', pages: 0, seconds: 3600 },
+    ])?.pagesPerHour === 40,
+    'solo cuentan los días con páginas y tiempo',
+  );
+  ok(
+    readingSpeed([
+      { date: '2027-03-01', bookId: 'x', pages: 20, seconds: 1800 },
+      { date: '2027-03-02', bookId: 'x', pages: 500, seconds: 120 },
+    ])?.pagesPerHour === 40,
+    'un día imposible (500 páginas en 2 minutos) no cuenta',
+  );
+
+  // Lento: 20 páginas en una hora; su velocidad es la suya, no la media.
+  r = startTimer(r, lento.id, at('2027-03-02T21:00:00'));
+  r = stopTimer(r, at('2027-03-02T22:00:00'));
+  r = advance(r, lento.id, 20, undefined, at('2027-03-02T22:00:00'));
+  ok(pace(r, r.books.find((b) => b.id === lento.id)!)?.pagesPerHour === 20, 'cada libro va a su ritmo');
+  ok(speedOf(r)?.pagesPerHour === Math.round((50 / 5400) * 3600), 'la media junta todos los libros');
+  ok(yearStats(r, 2027).speed?.pagesPerHour === 33 && yearStats(r, 2027, 1).speed === null, 'la velocidad del año y de un mes sin datos');
 }
 
 // --- Curiosidades de Wikipedia ---

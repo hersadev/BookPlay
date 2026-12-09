@@ -37,6 +37,7 @@ import {
   stopTimer,
   timeOf,
   timerSeconds,
+  pace,
   MIN_SESSION,
   MAX_SESSION,
   draw,
@@ -476,6 +477,7 @@ export function App() {
             timeOf={(b) => timeOf(library, b.id)}
             onTimerStart={timerStart}
             onTimerStop={timerStop}
+            paceOf={(b) => pace(library, b)}
             onCuriosities={(b) => setDialog({ kind: 'curious', id: b.id })}
             streak={readingStreak}
             onStreak={() => setDialog({ kind: 'stats' })}
@@ -670,6 +672,7 @@ export function App() {
           onStart={() => startReading(detail)}
           timer={library.timer}
           timeRead={timeOf(library, detail.id)}
+          pace={pace(library, detail)}
           timerOther={library.timer && library.timer.bookId !== detail.id ? find(library.timer.bookId)?.title : undefined}
           onTimerStart={() => timerStart(detail)}
           onTimerStop={timerStop}

@@ -98,6 +98,13 @@ export function StatsModal({ library, onSetGoal, onSummary, onClose, initialYear
                   <small>con el cronómetro</small>
                 </li>
               )}
+              {st.speed && (
+                <li>
+                  <strong>{fmt(st.speed.pagesPerHour)}</strong>
+                  <span>páginas por hora</span>
+                  <small>{fmt(Math.round((st.speed.seconds / st.speed.pages / 60) * 10) / 10)} min por página</small>
+                </li>
+              )}
               <li>
                 <strong>{st.average === null ? '–' : st.average.toLocaleString('es-ES')}</strong>
                 <span>{st.average === null ? 'sin puntuar' : '★ de media'}</span>

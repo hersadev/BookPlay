@@ -902,6 +902,69 @@ export function stopTimer(lib: Library, now = new Date(), seconds?: number): Lib
   return { ...rest, log: logTime(lib.log, timer.bookId, new Date(timer.since), total) };
 }
 
+// ---------- Velocidad de lectura ----------
+
+/** Hace falta al menos este tiempo cronometrado (con páginas apuntadas) para dar una velocidad. */
+export const MIN_SPEED_SECONDS = 15 * 60;
+/** Un día con más páginas por hora que esto es un error al apuntar (o un libro de fotos): no cuenta. */
+const MAX_PAGES_PER_HOUR = 600;
+
+export interface Speed {
+  /** Páginas por hora, redondeadas. */
+  pagesPerHour: number;
+  /** Lo que se ha usado para calcularla. */
+  pages: number;
+  seconds: number;
+}
+
+/**
+ * Velocidad de lectura con los días en los que se apuntaron páginas y se usó el cronómetro
+ * con el mismo libro. Sin tiempo suficiente, `null`.
+ */
+export function readingSpeed(entries: ReadingDay[]): Speed | null {
+  let pages = 0;
+  let seconds = 0;
+  for (const e of entries) {
+    if (!e.pages || !e.seconds || (e.pages / e.seconds) * 3600 > MAX_PAGES_PER_HOUR) continue;
+    pages += e.pages;
+    seconds += e.seconds;
+  }
+  if (seconds < MIN_SPEED_SECONDS || !pages) return null;
+  return { pagesPerHour: Math.max(1, Math.round((pages / seconds) * 3600)), pages, seconds };
+}
+
+/** Velocidad con un libro o, sin `bookId`, con todos. */
+export function speedOf(lib: Library, bookId?: string): Speed | null {
+  return readingSpeed(bookId ? lib.log.filter((e) => e.bookId === bookId) : lib.log);
+}
+
+export interface Pace {
+  pagesPerHour: number;
+  /** Si la velocidad es la de este libro (si no, la de todos). */
+  own: boolean;
+  /** Páginas que le quedan, si se sabe el total. */
+  pagesLeft: number | null;
+  /** Tiempo que le queda a esa velocidad, en segundos. */
+  secondsLeft: number | null;
+}
+
+/**
+ * A qué velocidad lees un libro y cuánto te queda. Usa la del propio libro si ya hay datos
+ * (cada libro se lee a su ritmo); si no, la de todos tus libros.
+ */
+export function pace(lib: Library, book: Book): Pace | null {
+  const own = speedOf(lib, book.id);
+  const speed = own ?? speedOf(lib);
+  if (!speed) return null;
+  const pagesLeft = book.pages && book.status === 'leyendo' ? Math.max(0, book.pages - (book.currentPage ?? 0)) : null;
+  return {
+    pagesPerHour: speed.pagesPerHour,
+    own: own !== null,
+    pagesLeft,
+    secondsLeft: pagesLeft === null ? null : Math.round((pagesLeft * speed.seconds) / speed.pages),
+  };
+}
+
 function parseTimer(t: unknown, books: Book[], now = new Date()): Timer | null {
   if (!t || typeof t !== 'object') return null;
   const r = t as Record<string, unknown>;
@@ -1070,6 +1133,8 @@ export interface YearStats {
   readingDays: number;
   /** Segundos leídos con el cronómetro en el periodo. */
   secondsRead: number;
+  /** Velocidad de lectura en el periodo, si hubo tiempo cronometrado con páginas. */
+  speed: Speed | null;
   average: number | null;
   /** Los autores de los que más has terminado (con al menos dos libros si hay de dónde elegir). */
   authors: AuthorCount[];
@@ -1126,6 +1191,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
   const days = new Set<string>();
   let pagesRead = 0;
   let secondsRead = 0;
+  const periodLog: ReadingDay[] = [];
   const prefix = `${year}-`;
   for (const e of lib.log) {
     if (!e.date.startsWith(prefix)) continue;
@@ -1134,6 +1200,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
     if (month !== null && m !== month) continue;
     pagesRead += e.pages;
     secondsRead += e.seconds ?? 0;
+    periodLog.push(e);
     days.add(e.date);
   }
 
@@ -1169,6 +1236,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
     pagesRead,
     readingDays: days.size,
     secondsRead,
+    speed: readingSpeed(periodLog),
     average: rated ? Math.round((sum / rated) * 10) / 10 : null,
     authors: (repeated.length ? repeated : ranked).slice(0, 3),
     genres,

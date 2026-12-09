@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { daysSince, type BookPatch } from '../engine/library';
+import { daysSince, type BookPatch, type Pace } from '../engine/library';
 import type { Book, Outcome, Timer } from '../types';
 import { formatIsbn } from '../engine/isbn';
 import { BookFacts, factsOf, readFacts } from './BookFacts';
@@ -28,6 +28,8 @@ interface Props {
   timer: Timer | null;
   /** Segundos leídos de este libro con el cronómetro. */
   timeRead: number;
+  /** Velocidad de lectura con este libro (o la media) y lo que le queda. */
+  pace: Pace | null;
   /** Título del libro cuyo cronómetro va, si es otro. */
   timerOther?: string;
   onTimerStart: () => void;
@@ -66,6 +68,7 @@ export function BookDetail({
   onStart,
   timer,
   timeRead,
+  pace,
   timerOther,
   onTimerStart,
   onTimerStop,
@@ -147,11 +150,16 @@ export function BookDetail({
                 <span className={`via via--${book.via === 'elegido' ? 'elegido' : 'ruleta'}`}>{book.via === 'elegido' ? '✋ Elegido por ti' : '🎲 De la ruleta'}</span> ·{' '}
                 {readingFor(book.startedAt)}
               </p>
-              <ReadingProgress book={book} today={readToday} onSave={onProgress} />
+              <ReadingProgress book={book} today={readToday} onSave={onProgress} pace={pace} />
               <ReadingTimer timer={timer?.bookId === book.id ? timer : null} total={timeRead} otherRunning={timerOther} onStart={onTimerStart} onStop={onTimerStop} />
             </>
           )}
-          {book.status !== 'leyendo' && timeRead > 0 && <p className="muted">⏱ Lo leíste durante {formatDuration(timeRead)}.</p>}
+          {book.status !== 'leyendo' && timeRead > 0 && (
+            <p className="muted">
+              ⏱ Lo leíste durante {formatDuration(timeRead)}
+              {pace?.own ? `, a unas ${pace.pagesPerHour.toLocaleString('es-ES')} páginas por hora` : ''}.
+            </p>
+          )}
           {book.status === 'abandonado' && book.currentPage !== null && <p className="muted">Lo dejaste en la página {book.currentPage.toLocaleString('es-ES')}.</p>}
           {closed && (
             <p className="muted">
