@@ -23,7 +23,7 @@ const SANS = 'Nunito, system-ui, sans-serif';
 
 type Ctx = CanvasRenderingContext2D;
 
-function loadImage(src: string, timeout = 7000): Promise<HTMLImageElement | null> {
+export function loadImage(src: string, timeout = 7000): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     const timer = setTimeout(() => resolve(null), timeout);
@@ -42,20 +42,20 @@ function loadImage(src: string, timeout = 7000): Promise<HTMLImageElement | null
   });
 }
 
-async function loadFonts() {
+export async function loadFonts() {
   if (!document.fonts) return;
   await Promise.all(
     [`700 100px ${SERIF}`, `italic 700 60px ${SERIF}`, `800 40px ${SANS}`, `700 40px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)),
   );
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
 /** Parte el texto en líneas que quepan en `max`; la última se corta con «…». */
-function wrap(ctx: Ctx, text: string, max: number, lines: number): string[] {
+export function wrap(ctx: Ctx, text: string, max: number, lines: number): string[] {
   const words = text.split(/\s+/);
   const out: string[] = [];
   let line = '';
@@ -118,7 +118,7 @@ function background(ctx: Ctx) {
 }
 
 /** Una portada (real o inventada) con esquinas redondeadas y sombra. */
-function drawCover(ctx: Ctx, book: Book, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, tilt = 0) {
+export function drawCover(ctx: Ctx, book: Book, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, tilt = 0) {
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   ctx.rotate(tilt);

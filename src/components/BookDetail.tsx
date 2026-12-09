@@ -42,6 +42,8 @@ interface Props {
   readToday: number;
   onAddQuote: (text: string) => boolean;
   onRemoveQuote: (index: number) => boolean;
+  /** Abre la tarjeta para compartir una cita como imagen. */
+  onShareQuote: (index: number) => void;
   onLend: (to: string, since: Date) => void;
   onReturn: () => void;
   /** Etiquetas que ya hay en la estantería. */
@@ -78,6 +80,7 @@ export function BookDetail({
   readToday,
   onAddQuote,
   onRemoveQuote,
+  onShareQuote,
   onLend,
   onReturn,
   tagSuggestions,
@@ -202,7 +205,7 @@ export function BookDetail({
       {/* Justo debajo de la ficha, antes de las citas: así queda cerca de los botones de la portada. */}
       <CoverPicker ref={picker} title={title} author={author} value={cover} searchNonce={nonce} reveal onPick={(c) => setCover(c)} />
 
-      <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} />
+      <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} onShare={onShareQuote} />
 
       <div className="detail-status">
         {book.status === 'leyendo' && (

@@ -517,6 +517,25 @@ export function removeQuote(lib: Library, id: string, index: number): Library {
   return replace(lib, { ...book, quotes: book.quotes.filter((_, i) => i !== index) });
 }
 
+export interface QuoteRef {
+  book: Book;
+  /** Posición de la cita en las del libro. */
+  index: number;
+  text: string;
+}
+
+/** Todas las citas guardadas, libro a libro. */
+export function allQuotes(lib: Library): QuoteRef[] {
+  return lib.books.flatMap((book) => book.quotes.map((text, index) => ({ book, index, text })));
+}
+
+/** Una cita al azar distinta de la que se ve (si hay más de una). */
+export function randomQuote(quotes: QuoteRef[], current: QuoteRef | null = null, rnd = fairRandom): QuoteRef | null {
+  if (!quotes.length) return null;
+  const others = current && quotes.length > 1 ? quotes.filter((q) => q.book.id !== current.book.id || q.index !== current.index) : quotes;
+  return others[Math.floor(rnd() * others.length)] ?? null;
+}
+
 /** Fija (o quita, con `null`) el reto de libros de un año. */
 export function setGoal(lib: Library, year: number, books: number | null): Library {
   const goals = { ...lib.goals };

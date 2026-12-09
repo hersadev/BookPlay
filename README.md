@@ -85,6 +85,13 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Fiesta al terminarlo.** Confeti con los colores del tema y una tarjeta con el libro, sus
   estrellas y una frase según la nota. Cuantas más estrellas, más confeti (con 4 y 5, además, llueve).
 - **Citas favoritas.** Cada libro guarda una lista de frases subrayadas, aparte de las notas.
+  «📷 Leer de una foto» saca el texto de una foto de la página (OCR con
+  [Tesseract](https://tesseract.projectnaptha.com), en el propio navegador: la foto no sale del
+  móvil; la primera vez descarga el lector y el español, unos pocos MB). El texto queda para
+  revisarlo antes de guardarlo. Con 🖼️ cada cita se convierte en una tarjeta de 1080 × 1350 con
+  los colores de tu tema, para compartirla o descargarla.
+- **Una cita al azar en el inicio**, de las que has guardado, con 🔀 para ver otra y 🖼️ para
+  compartirla. Tocando la portada se abre su libro.
 - **Estadísticas y reto anual.** Libros y páginas leídos por mes, días de lectura, lo que más lees
   (géneros), tu género de cada mes, autores favoritos, nota media y abandonados de cada año o de un
   mes concreto (tocando su barra), y un reto tipo «24 libros en 2027» con su anillo de progreso y si vas
@@ -150,7 +157,8 @@ npm run dev      # http://localhost:5176
 - `src/engine/isbn.ts`, `src/services/isbnLookup.ts` y `src/services/scanner.ts`: validación del
   ISBN, datos de la edición y lector de códigos (BarcodeDetector nativo o zxing-wasm en Safari).
 - `src/services/storage.ts`: guardado local, exportar e importar.
-- `src/services/yearCard.ts`: dibuja la tarjeta del resumen del año en un canvas.
+- `src/services/yearCard.ts` y `src/services/quoteCard.ts`: dibujan en un canvas la tarjeta del
+  resumen del año y la de una cita.
 - `src/services/install.ts` y `src/sw-template.js`: instalación como app y modo sin conexión
   (el `sw.js` final lo genera `vite.config.ts` con la lista de ficheros del build).
 - `src/components/`: pantallas y diálogos.

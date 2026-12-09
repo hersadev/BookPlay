@@ -6,6 +6,7 @@
  *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
  *   - el cronómetro de lectura: tiempo por libro y por día, también pasada la medianoche
  *   - la velocidad de lectura y el tiempo que falta para terminar un libro
+ *   - la cita al azar del inicio y la limpieza del texto leído de una foto (OCR)
  *   - importar desde Goodreads o un CSV propio
  *   - las curiosidades de Wikipedia: qué artículo se elige y qué frases se sacan
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
@@ -98,8 +99,11 @@ import {
   pace,
   readingSpeed,
   speedOf,
+  allQuotes,
+  randomQuote,
 } from '../src/engine/library';
 import { importBooks, parseCsv, parseImportDate, readBooksCsv, splitSeriesTitle } from '../src/engine/csvImport';
+import { tidyOcr } from '../src/services/ocr';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
 import { CHEERS, cheerFor, partySize, say } from '../src/engine/cheers';
@@ -1052,6 +1056,39 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(pace(r, r.books.find((b) => b.id === lento.id)!)?.pagesPerHour === 20, 'cada libro va a su ritmo');
   ok(speedOf(r)?.pagesPerHour === Math.round((50 / 5400) * 3600), 'la media junta todos los libros');
   ok(yearStats(r, 2027).speed?.pagesPerHour === 33 && yearStats(r, 2027, 1).speed === null, 'la velocidad del año y de un mes sin datos');
+}
+
+
+// --- Cita al azar ---
+{
+  let r = emptyLibrary('Ana');
+  r = addBook(r, { title: 'Uno' }).library;
+  r = addBook(r, { title: 'Dos' }).library;
+  ok(allQuotes(r).length === 0 && randomQuote(allQuotes(r)) === null, 'sin citas no hay cita al azar');
+  const [dos, uno] = r.books;
+  r = addQuote(r, uno.id, 'Primera');
+  r = addQuote(r, uno.id, 'Segunda');
+  r = addQuote(r, dos.id, 'Tercera');
+  const all = allQuotes(r);
+  ok(all.length === 3 && all.some((q) => q.book.id === dos.id && q.index === 0 && q.text === 'Tercera'), 'todas las citas, con su libro y su posición');
+  let changed = true;
+  for (let i = 0; i < 50 && changed; i++) {
+    const cur = all[i % 3];
+    const next = randomQuote(all, cur);
+    changed = next !== null && (next.book.id !== cur.book.id || next.index !== cur.index);
+  }
+  ok(changed, '«Otra» nunca repite la que se ve');
+  ok(randomQuote(all.slice(0, 1), all[0])?.text === all[0].text, 'con una sola cita, sale esa');
+}
+
+
+// --- Texto leído de una foto (OCR) ---
+{
+  ok(tidyOcr('Era el mejor de los tiem-\npos, era el peor de los\ntiempos.') === 'Era el mejor de los tiempos, era el peor de los tiempos.', 'une las palabras cortadas y las líneas');
+  ok(tidyOcr('  127  \n— Hola , dijo ella .\n|||\n') === '— Hola, dijo ella.', 'quita números de página, ruido y espacios antes de la puntuación');
+  ok(tidyOcr('« Nadie  sabe »\n\n¿ Por qué ?') === '«Nadie sabe» ¿Por qué?', 'arregla los espacios dentro de comillas y preguntas');
+  ok(tidyOcr('Madrid-\nBarcelona') === 'Madrid- Barcelona', 'un guion antes de mayúscula no es una palabra cortada');
+  ok(tidyOcr('x'.repeat(5000)).length === 1000, 'no pasa del largo de una cita');
 }
 
 

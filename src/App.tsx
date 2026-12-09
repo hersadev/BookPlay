@@ -13,7 +13,9 @@ import { NowReading } from './components/NowReading';
 import type { ProgressInput } from './components/ReadingProgress';
 import { PickModal } from './components/PickModal';
 import { ReadingCalendar } from './components/ReadingCalendar';
+import { RandomQuote } from './components/RandomQuote';
 import { ReviewModal } from './components/ReviewModal';
+import { ShareImageModal } from './components/ShareImageModal';
 import { BookShelf, Shelf } from './components/Shelf';
 import { ShelfGroups } from './components/ShelfGroups';
 import { StatsModal } from './components/StatsModal';
@@ -23,6 +25,7 @@ import { WishDetail } from './components/WishDetail';
 import {
   addBook,
   addQuote,
+  allQuotes,
   addWish,
   advance,
   dayKey,
@@ -75,6 +78,7 @@ import {
 import { newUnlocks, type Unlock } from './engine/achievements';
 import { isMobile, persistStorage, useInstall } from './services/install';
 import { useLook } from './services/look';
+import { renderQuoteCard } from './services/quoteCard';
 import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
 import type { Book, Library, Outcome } from './types';
 
@@ -94,6 +98,7 @@ type Dialog =
   | { kind: 'curious'; id: string; fromDetail?: boolean }
   | { kind: 'calendar' }
   | { kind: 'achievements' }
+  | { kind: 'quote'; id: string; index: number; fromDetail?: boolean }
   | { kind: 'importCsv' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
@@ -257,6 +262,7 @@ export function App() {
   const groupings = GROUPINGS.filter((g) => g.id !== 'sagas' || hasSeries);
   const groups = grouping === 'ninguno' ? [] : groupBooks(library, books, grouping);
   const wishes = visibleWishes(library, query);
+  const quotes = allQuotes(library);
   const find = (id: string) => library.books.find((b) => b.id === id);
   const thisYear = new Date().getFullYear();
   const goal = library.goals[thisYear];
@@ -489,6 +495,10 @@ export function App() {
             onCalendar={() => setDialog({ kind: 'calendar' })}
           />
 
+          {quotes.length > 0 && (
+            <RandomQuote quotes={quotes} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onShare={(q) => setDialog({ kind: 'quote', id: q.book.id, index: q.index })} />
+          )}
+
           <ul className="stats" aria-label="Resumen">
             <li>
               <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
@@ -690,6 +700,7 @@ export function App() {
           readToday={pagesOn(library, detail.id, today)}
           onAddQuote={(text) => apply((l) => addQuote(l, detail.id, text))}
           onRemoveQuote={(i) => apply((l) => removeQuote(l, detail.id, i))}
+          onShareQuote={(index) => setDialog({ kind: 'quote', id: detail.id, index, fromDetail: true })}
           onLend={(to, since) => apply((l) => lend(l, detail.id, to, since), `Apuntado: «${detail.title}» está prestado 🤝`)}
           onReturn={() => apply((l) => giveBack(l, detail.id), `«${detail.title}» ha vuelto a casa 🏠`)}
           tagSuggestions={tags.map((t) => t.tag)}
@@ -782,6 +793,25 @@ export function App() {
       {dialog?.kind === 'achievements' && <AchievementsModal library={library} onClose={() => setDialog(null)} />}
 
       {dialog?.kind === 'calendar' && <ReadingCalendar library={library} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onClose={() => setDialog(null)} />}
+
+      {dialog?.kind === 'quote' &&
+        (() => {
+          const book = find(dialog.id);
+          const text = book?.quotes[dialog.index];
+          if (!book || text === undefined) return null;
+          return (
+            <ShareImageModal
+              title="Compartir la cita"
+              render={() => renderQuoteCard({ text, book, owner: library.owner })}
+              fileName={`cita-${dialog.id.slice(0, 8)}-${dialog.index + 1}.png`}
+              shareTitle={`Una cita de «${book.title}»`}
+              alt={`La cita de «${book.title}» como imagen`}
+              hint="Con los colores de tu tema y en el formato de una publicación de Instagram."
+              onClose={() => setDialog(dialog.fromDetail ? { kind: 'detail', id: dialog.id } : null)}
+              notify={notify}
+            />
+          );
+        })()}
 
       {dialog?.kind === 'importCsv' && (
         <ImportModal

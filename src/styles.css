@@ -3296,6 +3296,104 @@ p {
   box-shadow: 0 0 0 4px rgb(var(--accent-2-rgb) / 0.15);
 }
 
+.quotes-tools {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.quotes-tools .quotes-x:first-child {
+  font-size: 1rem;
+}
+
+.quotes-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quotes-reading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+}
+
+.quotes-error {
+  color: var(--error);
+}
+
+/* ---------- Cita al azar (inicio) ---------- */
+.random-quote {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--goal-bg);
+  box-shadow: var(--shadow-sm);
+}
+
+.random-quote-cover {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.random-quote .fake-author {
+  display: none;
+}
+
+.random-quote figure {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.random-quote blockquote {
+  margin: 0 0 0.35rem;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.08rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.random-quote blockquote::before {
+  content: '«';
+  color: var(--accent-text);
+}
+
+.random-quote blockquote::after {
+  content: '»';
+  color: var(--accent-text);
+}
+
+.random-quote figcaption {
+  font-size: 0.88rem;
+}
+
+.random-quote-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.random-quote-actions .btn--icon {
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 1.05rem;
+}
+
 /* ---------- Estadísticas ---------- */
 .stats .stats-more {
   padding: 0;
@@ -3720,6 +3818,12 @@ p {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.summary-frame--post {
+  aspect-ratio: 4 / 5;
+  max-width: calc(62dvh * 4 / 5);
+  background: linear-gradient(150deg, var(--accent-soft), var(--second-line));
 }
 
 .summary > .muted {
