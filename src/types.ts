@@ -38,7 +38,12 @@ export interface Book {
   series: Series | null;
   /** Género («Fantasía», «Novela negra»…), con la grafía de la primera vez que se usó. */
   genre: string | null;
+  /** Cómo se empezó la última lectura: con la ruleta o elegido a mano. `null` si nunca se empezó. */
+  via: Via | null;
 }
+
+/** De dónde sale una lectura: la ruleta (solo una a la vez) o elegida por ti (las que quieras). */
+export type Via = 'ruleta' | 'elegido';
 
 export interface Series {
   /** Nombre de la saga, con la grafía de la primera vez que se usó. */

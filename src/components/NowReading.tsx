@@ -5,94 +5,162 @@ import { plural, readingFor } from './format';
 import { ReadingProgress, type ProgressInput } from './ReadingProgress';
 
 interface Props {
-  current: Book | undefined;
+  /** Los libros que lees, el de la ruleta primero. */
+  reading: Book[];
+  /** Libros que pueden salir en la ruleta. */
   candidates: number;
-  onFinish: () => void;
-  onAbandon: () => void;
+  /** Libros que se pueden empezar a mano (incluye tomos de sagas que el sorteo se salta). */
+  startable: number;
+  onFinish: (book: Book) => void;
+  onAbandon: (book: Book) => void;
   onOpen: (book: Book) => void;
   onDraw: () => void;
   /** Elegir a mano en lugar de sortear. */
   onPick: () => void;
-  /** Libros que se pueden empezar a mano (incluye tomos de sagas que el sorteo se salta). */
-  startable: number;
   onAdd: () => void;
-  onProgress: (input: ProgressInput) => boolean;
-  /** Páginas del libro actual apuntadas hoy. */
-  readToday: number;
+  onProgress: (book: Book) => (input: ProgressInput) => boolean;
+  /** Páginas de cada libro apuntadas hoy. */
+  readToday: (book: Book) => number;
   streak: Streak;
   /** Abre las estadísticas, donde está el calendario de la racha. */
   onStreak: () => void;
 }
 
-export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onPick, startable, onAdd, onProgress, readToday, streak, onStreak }: Props) {
-  if (current) {
+const isDrawn = (b: Book) => b.via !== 'elegido';
+
+export function NowReading(props: Props) {
+  const { reading, candidates, startable, onDraw, onPick, onAdd } = props;
+  const drawn = reading.find(isDrawn);
+
+  if (reading.length === 0) {
     return (
-      <section className="hero hero--reading" aria-label="Lectura actual">
-        <button type="button" className="hero-cover" onClick={() => onOpen(current)} aria-label={`Ver ${current.title}`}>
-          <Cover title={current.title} author={current.author} cover={current.cover} />
-        </button>
+      <section className="hero hero--draw" aria-label="Siguiente lectura">
+        <div className="hero-dice" aria-hidden="true">🎲</div>
         <div className="hero-text">
-          <p className="eyebrow">Ahora estás leyendo</p>
-          <h2>{current.title}</h2>
-          {current.author && <p className="hero-author">{current.author}</p>}
-          <p className="muted">{readingFor(current.startedAt)}</p>
-          <ReadingProgress key={current.id} book={current} today={readToday} onSave={onProgress} />
-          <StreakBadge streak={streak} onClick={onStreak} />
-          <div className="hero-actions">
-            <button type="button" className="btn btn--primary" onClick={onFinish}>
-              ¡Lo he terminado!
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={onAbandon}>
-              Lo dejo
-            </button>
-          </div>
-          <p className="muted small">Hasta que lo termines o lo dejes no se puede sortear otro.</p>
+          <p className="eyebrow">¿Cuál será tu próxima lectura?</p>
+          {candidates > 0 ? (
+            <>
+              <h2>Deja que decida el azar</h2>
+              <p className="muted">Tienes {plural(candidates, 'libro esperando', 'libros esperando')} en la estantería.</p>
+              <div className="hero-actions">
+                <button type="button" className="btn btn--primary btn--big" onClick={onDraw}>
+                  Decidir mi siguiente libro
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={onPick}>
+                  Prefiero elegirlo yo
+                </button>
+              </div>
+            </>
+          ) : startable > 0 ? (
+            <>
+              <h2>Elige tu siguiente libro</h2>
+              <p className="muted">Los que tienes por leer esperan a un tomo anterior de su saga, así que no hay sorteo. Puedes empezar el que quieras.</p>
+              <div className="hero-actions">
+                <button type="button" className="btn btn--primary btn--big" onClick={onPick}>
+                  Elegir mi siguiente libro
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>No hay libros por leer</h2>
+              <p className="muted">Añade libros que tengas pendientes y podrás sortear el siguiente.</p>
+              <div className="hero-actions">
+                <button type="button" className="btn btn--primary" onClick={onAdd}>
+                  Añadir un libro
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </section>
     );
   }
 
   return (
-    <section className="hero hero--draw" aria-label="Siguiente lectura">
-      <div className="hero-dice" aria-hidden="true">🎲</div>
-      <div className="hero-text">
-        <p className="eyebrow">¿Cuál será tu próxima lectura?</p>
-        {candidates > 0 ? (
-          <>
-            <h2>Deja que decida el azar</h2>
-            <p className="muted">Tienes {plural(candidates, 'libro esperando', 'libros esperando')} en la estantería.</p>
-            <div className="hero-actions">
-              <button type="button" className="btn btn--primary btn--big" onClick={onDraw}>
-                Decidir mi siguiente libro
-              </button>
-              <button type="button" className="btn btn--ghost" onClick={onPick}>
-                Prefiero elegirlo yo
+    <section className="reading-list" aria-label={reading.length === 1 ? 'Lectura actual' : 'Lecturas actuales'}>
+      {reading.map((book, i) => (
+        <ReadingCard key={book.id} book={book} first={i === 0} {...props} />
+      ))}
+
+      {/* Lo que se puede hacer además: girar la ruleta si está libre o empezar otro a la vez. */}
+      {drawn ? (
+        startable > 0 && (
+          <div className="reading-more">
+            <p>
+              <strong>¿Otro a la vez?</strong>{' '}
+              <span className="muted small">La ruleta vuelve cuando termines o dejes «{drawn.title}», pero los que elijas tú los empiezas cuando quieras.</span>
+            </p>
+            <button type="button" className="btn btn--soft btn--sm" onClick={onPick}>
+              ✋ Elegir otro libro
+            </button>
+          </div>
+        )
+      ) : (
+        (candidates > 0 || startable > 0) && (
+          <div className="reading-more">
+            <p>
+              <strong>🎲 La ruleta está libre</strong>{' '}
+              <span className="muted small">
+                {candidates > 0 ? `Puedes sumar otra lectura al azar entre ${plural(candidates, 'libro', 'libros')}.` : 'Puedes empezar otro libro a la vez.'}
+              </span>
+            </p>
+            <div className="reading-more-actions">
+              {candidates > 0 && (
+                <button type="button" className="btn btn--primary btn--sm" onClick={onDraw}>
+                  Girar la ruleta
+                </button>
+              )}
+              <button type="button" className="btn btn--soft btn--sm" onClick={onPick}>
+                ✋ Elegirlo yo
               </button>
             </div>
-          </>
-        ) : startable > 0 ? (
-          <>
-            <h2>Elige tu siguiente libro</h2>
-            <p className="muted">Los que tienes por leer esperan a un tomo anterior de su saga, así que no hay sorteo. Puedes empezar el que quieras.</p>
-            <div className="hero-actions">
-              <button type="button" className="btn btn--primary btn--big" onClick={onPick}>
-                Elegir mi siguiente libro
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h2>No hay libros por leer</h2>
-            <p className="muted">Añade libros que tengas pendientes y podrás sortear el siguiente.</p>
-            <div className="hero-actions">
-              <button type="button" className="btn btn--primary" onClick={onAdd}>
-                Añadir un libro
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+          </div>
+        )
+      )}
     </section>
+  );
+}
+
+function ReadingCard({
+  book,
+  first,
+  reading,
+  onFinish,
+  onAbandon,
+  onOpen,
+  onProgress,
+  readToday,
+  streak,
+  onStreak,
+}: Props & { book: Book; first: boolean }) {
+  const drawn = isDrawn(book);
+  return (
+    <article className={`hero hero--reading${first ? '' : ' hero--compact'}${drawn ? ' is-drawn' : ' is-chosen'}`} aria-label={book.title}>
+      <button type="button" className="hero-cover" onClick={() => onOpen(book)} aria-label={`Ver ${book.title}`}>
+        <Cover title={book.title} author={book.author} cover={book.cover} />
+      </button>
+      <div className="hero-text">
+        <p className="eyebrow">
+          <span className={`via via--${drawn ? 'ruleta' : 'elegido'}`}>{drawn ? '🎲 De la ruleta' : '✋ Elegido por ti'}</span>
+          {first && reading.length === 1 && <> · Ahora estás leyendo</>}
+        </p>
+        <h2>{book.title}</h2>
+        {book.author && <p className="hero-author">{book.author}</p>}
+        <p className="muted">{readingFor(book.startedAt)}</p>
+        <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} />
+        {first && <StreakBadge streak={streak} onClick={onStreak} />}
+        <div className="hero-actions">
+          <button type="button" className="btn btn--primary" onClick={() => onFinish(book)}>
+            ¡Lo he terminado!
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => onAbandon(book)}>
+            Lo dejo
+          </button>
+        </div>
+        {drawn && reading.length === 1 && <p className="muted small">Hasta que lo termines o lo dejes no se gira otra vez la ruleta, pero puedes empezar otro elegido por ti.</p>}
+      </div>
+    </article>
   );
 }
 

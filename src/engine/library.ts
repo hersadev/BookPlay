@@ -1,10 +1,11 @@
 /**
  * Reglas de la biblioteca, sin React ni almacenamiento (se prueban en scripts/verify.ts).
  *
- * La regla central: solo puede haber un libro «leyendo» a la vez, y solo se llega a ese
- * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
+ * La regla central: se pueden leer varios libros a la vez, pero la ruleta solo da uno cada vez.
+ * Hasta que el de la ruleta no se marca como terminado o abandonado no se gira otra vez; los
+ * que eliges tú se empiezan cuando quieras. Cada libro en lectura recuerda de dónde salió.
  */
-import type { Book, Library, Loan, Outcome, ReadingDay, Review, Series, Status, Trato, Wish } from '../types';
+import type { Book, Library, Loan, Outcome, ReadingDay, Review, Series, Status, Trato, Via, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -353,6 +354,7 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     loan: null,
     series: cleanSeries(input.series, allSeries(lib)),
     genre: cleanGenre(input.genre, allGenres(lib)),
+    via: null,
   };
   const fulfilled = findWish(lib, book.title, book.author, undefined, book.isbn);
   const wishes = fulfilled ? lib.wishes.filter((w) => w.id !== fulfilled.id) : lib.wishes;
@@ -532,8 +534,22 @@ export function removeBook(lib: Library, id: string): Library {
   return { ...lib, books: lib.books.filter((b) => b.id !== id) };
 }
 
-export function currentBook(lib: Library): Book | undefined {
-  return lib.books.find((b) => b.status === 'leyendo');
+export const VIAS: Via[] = ['ruleta', 'elegido'];
+
+function cleanVia(v: unknown): Via | null {
+  return VIAS.includes(v as Via) ? (v as Via) : null;
+}
+
+/** Los libros que estás leyendo: el de la ruleta primero y luego del último que empezaste al primero. */
+export function readingBooks(lib: Library): Book[] {
+  return lib.books
+    .filter((b) => b.status === 'leyendo')
+    .sort((a, b) => Number(a.via === 'elegido') - Number(b.via === 'elegido') || (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
+}
+
+/** El libro que te dio la ruleta y aún estás leyendo. Mientras lo haya, no se gira otra vez. */
+export function drawnBook(lib: Library): Book | undefined {
+  return lib.books.find((b) => b.status === 'leyendo' && b.via !== 'elegido');
 }
 
 /**
@@ -601,32 +617,29 @@ export function draw(
   now = new Date(),
   weighted = false,
 ): { library: Library; book: Book } {
-  const reading = currentBook(lib);
+  const reading = drawnBook(lib);
   if (reading) {
-    throw new LibraryError(`Ya estás leyendo «${reading.title}». Márcalo como terminado o abandonado antes de elegir otro.`);
+    throw new LibraryError(`La ruleta ya te dio «${reading.title}». Márcalo como terminado o abandonado antes de girarla otra vez.`);
   }
   const out = new Set(excluded);
   const pool = drawCandidates(lib).filter((b) => !out.has(b.id));
   if (pool.length === 0) throw new LibraryError('No queda ningún libro en el sorteo. Deja entrar al menos uno.');
   const i = weighted ? pickWeighted(pool.map((b) => tickets(b, now)), rand()) : Math.min(pool.length - 1, Math.floor(rand() * pool.length));
-  const book: Book = { ...pool[i], status: 'leyendo', startedAt: now.toISOString(), endedAt: null };
+  const book: Book = { ...pool[i], status: 'leyendo', startedAt: now.toISOString(), endedAt: null, via: 'ruleta' };
   return { library: replace(lib, book), book };
 }
 
 /**
- * Sin sorteo: empieza a leer el libro que elijas tú. Las mismas reglas que al sortear
- * (uno cada vez, y tiene que estar por leer y en casa), pero sin el orden de las sagas:
- * si lo eliges a mano, sabrás por qué.
+ * Sin sorteo: empieza a leer el libro que elijas tú, aunque ya estés leyendo otros. Tiene
+ * que estar por leer y en casa, pero no se mira el orden de las sagas: si lo eliges a mano,
+ * sabrás por qué. Queda marcado como elegido, aparte del de la ruleta.
  */
 export function start(lib: Library, id: string, now = new Date()): { library: Library; book: Book } {
   const book = getBook(lib, id);
-  const reading = currentBook(lib);
-  if (reading && reading.id !== id) {
-    throw new LibraryError(`Ya estás leyendo «${reading.title}». Márcalo como terminado o abandonado antes de empezar otro.`);
-  }
+  if (book.status === 'leyendo') throw new LibraryError(`Ya estás leyendo «${book.title}».`);
   if (book.status !== 'pendiente') throw new LibraryError('Solo se puede empezar un libro que esté por leer.');
   if (book.loan) throw new LibraryError(`«${book.title}» está prestado a ${book.loan.to}. Apunta que ha vuelto antes de empezarlo.`);
-  const next: Book = { ...book, status: 'leyendo', startedAt: now.toISOString(), endedAt: null };
+  const next: Book = { ...book, status: 'leyendo', startedAt: now.toISOString(), endedAt: null, via: 'elegido' };
   return { library: replace(lib, next), book: next };
 }
 
@@ -649,16 +662,16 @@ export function redraw(
   now = new Date(),
   weighted = false,
 ): { library: Library; book: Book } {
-  const reading = currentBook(lib);
+  const reading = drawnBook(lib);
   if (!reading) throw new LibraryError('No hay ningún libro sorteado que cambiar.');
-  const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null };
+  const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null, via: null };
   return draw(replace(lib, back), [...excluded, reading.id], rand, now, weighted);
 }
 
 /** Cierra la lectura en curso. La puntuación y las notas son opcionales. */
 export function finish(lib: Library, id: string, outcome: Outcome, review: Partial<Review> = {}, now = new Date()): Library {
   const book = getBook(lib, id);
-  if (book.status !== 'leyendo') throw new LibraryError('Solo se puede cerrar el libro que estás leyendo.');
+  if (book.status !== 'leyendo') throw new LibraryError('Solo se puede cerrar un libro que estés leyendo.');
   const closed = close(book, outcome, review, now);
   // Si ibas apuntando lo que leías, las páginas que faltaban se cuentan como leídas hoy.
   // Si no, no: sería meter el libro entero en un solo día.
@@ -692,7 +705,7 @@ export function backToPending(lib: Library, id: string): Library {
   if (book.status !== 'terminado' && book.status !== 'abandonado') {
     throw new LibraryError('Solo los libros terminados o abandonados pueden volver a «por leer».');
   }
-  return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null, currentPage: null });
+  return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null, currentPage: null, via: null });
 }
 
 // ---------- Diario de lectura y rachas ----------
@@ -1241,6 +1254,8 @@ export function parseLibrary(data: unknown): Library {
       loan: status === 'leyendo' ? null : cleanLoan(r.loan),
       series: cleanSeries(r.series, seriesSpelling),
       genre: cleanGenre(r.genre, genreSpelling),
+      // Las copias de antes no lo dicen: lo que se estaba leyendo venía casi siempre de la ruleta.
+      via: status === 'pendiente' ? null : (cleanVia(r.via) ?? (status === 'leyendo' ? 'ruleta' : null)),
     });
     const added = books.at(-1)!;
     tagSpelling.push(...added.tags);
@@ -1248,14 +1263,12 @@ export function parseLibrary(data: unknown): Library {
     if (added.genre) genreSpelling.push(added.genre);
   }
 
-  // Nunca más de un libro en lectura: se queda el que empezó más tarde.
-  const reading = books.filter((b) => b.status === 'leyendo');
-  if (reading.length > 1) {
-    reading.sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
-    for (const b of reading.slice(1)) {
-      b.status = 'pendiente';
-      b.startedAt = null;
-    }
+  // Nunca más de un libro de la ruleta: se queda el que empezó más tarde y los demás
+  // siguen en lectura, como elegidos.
+  const drawn = books.filter((b) => b.status === 'leyendo' && b.via === 'ruleta');
+  if (drawn.length > 1) {
+    drawn.sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
+    for (const b of drawn.slice(1)) b.via = 'elegido';
   }
   return {
     version: 1,

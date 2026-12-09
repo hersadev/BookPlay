@@ -44,9 +44,12 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   cuántos has leído, una barrita de progreso y, en las sagas, qué tomo te toca. Los libros sin
   saga y los autores de un solo libro van juntos al final. Funciona con los filtros, la búsqueda
   y la vista de lomos, y se recuerda en cada dispositivo.
-- **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
-  marcarlo como **terminado** o **abandonado**.
-- **Progreso por páginas.** En la tarjeta de «Ahora estás leyendo» (o en la ficha) apuntas las
+- **Varios libros a la vez, pero una ruleta cada vez.** El libro que sale en el sorteo pasa a
+  «leyendo» y la ruleta no se vuelve a girar hasta marcarlo como **terminado** o **abandonado**.
+  Los que eliges tú («✋ Elegir otro libro») se empiezan cuando quieras, aunque ya leas otros.
+  Cada lectura lleva su marca, 🎲 de la ruleta o ✋ elegida por ti, en su tarjeta, en la ficha y
+  en la cinta de la estantería.
+- **Progreso por páginas.** En la tarjeta de cada libro que estás leyendo (o en su ficha) apuntas las
   páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
   progreso con el porcentaje. El total de páginas se cambia ahí mismo, por si tu edición no tiene las
   mismas que la de internet. Lo que lees cada día queda en un diario que viaja en las copias.
@@ -97,7 +100,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura

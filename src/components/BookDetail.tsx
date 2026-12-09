@@ -21,10 +21,8 @@ interface Props {
   onRemove: () => void;
   onFinish: (outcome: Outcome) => void;
   onMarkRead: () => void;
-  /** Empezar a leerlo ya, sin sorteo. */
+  /** Empezar a leerlo ya, sin sorteo (aunque se estén leyendo otros). */
   onStart: () => void;
-  /** Título del libro que se está leyendo ahora, si es otro: mientras tanto no se puede empezar este. */
-  readingOther?: string;
   onBackToPending: () => void;
   onProgress: (input: ProgressInput) => boolean;
   /** Páginas de este libro apuntadas hoy. */
@@ -55,7 +53,6 @@ export function BookDetail({
   onFinish,
   onMarkRead,
   onStart,
-  readingOther,
   onBackToPending,
   onProgress,
   readToday,
@@ -129,7 +126,10 @@ export function BookDetail({
           )}
           {book.status === 'leyendo' && (
             <>
-              <p className="muted">{readingFor(book.startedAt)}</p>
+              <p className="muted">
+                <span className={`via via--${book.via === 'elegido' ? 'elegido' : 'ruleta'}`}>{book.via === 'elegido' ? '✋ Elegido por ti' : '🎲 De la ruleta'}</span> ·{' '}
+                {readingFor(book.startedAt)}
+              </p>
               <ReadingProgress book={book} today={readToday} onSave={onProgress} />
             </>
           )}
@@ -188,7 +188,7 @@ export function BookDetail({
             </button>
           </>
         )}
-        {book.status === 'pendiente' && !book.loan && !readingOther && (
+        {book.status === 'pendiente' && !book.loan && (
           <button type="button" className="btn btn--primary" onClick={onStart}>
             📖 Empezar a leer
           </button>
@@ -197,9 +197,6 @@ export function BookDetail({
           <button type="button" className="btn btn--ghost" onClick={onMarkRead}>
             Ya lo había leído
           </button>
-        )}
-        {book.status === 'pendiente' && !book.loan && readingOther && (
-          <p className="muted small">Para empezarlo, termina o deja antes «{readingOther}».</p>
         )}
         {closed && (
           <button type="button" className="btn btn--ghost" onClick={onBackToPending}>

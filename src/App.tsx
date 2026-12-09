@@ -28,7 +28,8 @@ import {
   allSeries,
   allTags,
   backToPending,
-  currentBook,
+  drawnBook,
+  readingBooks,
   draw,
   redraw,
   drawCandidates,
@@ -107,7 +108,9 @@ export function App() {
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   /** Libro recién terminado que se está celebrando. */
-  const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null } | null>(null);
+  const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null; next: string } | null>(
+    null,
+  );
   const [menu, setMenu] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const install = useInstall();
@@ -202,7 +205,8 @@ export function App() {
     );
   }
 
-  const current = currentBook(library);
+  const reading = readingBooks(library);
+  const drawn = drawnBook(library);
   const candidates = drawCandidates(library);
   const pickable = startable(library);
   const s = stats(library);
@@ -221,7 +225,7 @@ export function App() {
   const goal = library.goals[thisYear];
   const readThisYear = goal ? library.books.filter((b) => b.status === 'terminado' && b.endedAt && new Date(b.endedAt).getFullYear() === thisYear).length : 0;
   const today = dayKey(new Date());
-  const reading = streak(library);
+  const readingStreak = streak(library);
   const progressOf =
     (id: string) =>
     ({ mode, value, pages, day }: ProgressInput) => {
@@ -389,18 +393,18 @@ export function App() {
       ) : (
         <main className="content">
           <NowReading
-            current={current}
-            candidates={candidates.length}
-            onFinish={() => current && openReview(current, 'terminado')}
-            onAbandon={() => current && openReview(current, 'abandonado')}
+            reading={reading}
+            candidates={drawn ? 0 : candidates.length}
+            startable={pickable.length}
+            onFinish={(b) => openReview(b, 'terminado')}
+            onAbandon={(b) => openReview(b, 'abandonado')}
             onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
             onDraw={() => setDialog({ kind: 'draw' })}
             onPick={() => setDialog({ kind: 'pick' })}
-            startable={pickable.length}
             onAdd={() => setDialog({ kind: 'add' })}
-            onProgress={(input) => (current ? progressOf(current.id)(input) : false)}
-            readToday={current ? pagesOn(library, current.id, today) : 0}
-            streak={reading}
+            onProgress={(b) => progressOf(b.id)}
+            readToday={(b) => pagesOn(library, b.id, today)}
+            streak={readingStreak}
             onStreak={() => setDialog({ kind: 'stats' })}
           />
 
@@ -590,7 +594,6 @@ export function App() {
           onFinish={(outcome) => openReview(detail, outcome)}
           onMarkRead={() => setDialog({ kind: 'review', id: detail.id, outcome: 'terminado', mode: 'markRead' })}
           onStart={() => startReading(detail)}
-          readingOther={current && current.id !== detail.id ? current.title : undefined}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
           onProgress={progressOf(detail.id)}
           readToday={pagesOn(library, detail.id, today)}
@@ -627,19 +630,30 @@ export function App() {
           onClose={() => setDialog(null)}
           onSave={(review) => {
             const celebrate = dialog.mode === 'finish' && dialog.outcome === 'terminado';
+            // Qué toca después de cerrarlo: con el de la ruleta, girarla otra vez; con uno
+            // elegido, seguir con los demás (si los hay).
+            const others = reading.filter((b) => b.id !== reviewing.id);
+            const next =
+              reviewing.via !== 'elegido'
+                ? 'Ya puedes girar la ruleta otra vez'
+                : others.length === 1
+                  ? `Sigues con «${others[0].title}»`
+                  : others.length > 1
+                    ? `Sigues con ${others.length} libros más`
+                    : 'Ya puedes sortear el siguiente';
             const done =
               dialog.mode === 'markRead'
                 ? apply((l) => markRead(l, reviewing.id, review), `«${reviewing.title}» marcado como leído`)
                 : apply(
                     (l) => finish(l, reviewing.id, dialog.outcome, review),
-                    // Al terminar, la fiesta ya dice que se puede sortear el siguiente.
-                    celebrate ? undefined : 'Libro cerrado. Ya puedes sortear el siguiente',
+                    // Al terminar, la fiesta ya dice lo que toca.
+                    celebrate ? undefined : `Libro cerrado. ${next}`,
                   );
             if (!done) return;
             setDialog(null);
             if (celebrate) {
               const { title, author, cover } = reviewing;
-              setParty({ key: Date.now(), title, author, cover, rating: review.rating });
+              setParty({ key: Date.now(), title, author, cover, rating: review.rating, next });
             }
           }}
         />
@@ -672,7 +686,7 @@ export function App() {
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {party && (
-        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} onDone={() => setParty(null)} />
+        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} next={party.next} onDone={() => setParty(null)} />
       )}
 
       {toast && (

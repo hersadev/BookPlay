@@ -138,7 +138,11 @@ export function BookShelf({ books, onOpen, view }: { books: Book[]; onOpen: (boo
       }
       decorate={(b) => (
         <>
-          {b.status === 'leyendo' && <span className="ribbon">Leyendo</span>}
+          {b.status === 'leyendo' && (
+            <span className={`ribbon${b.via === 'elegido' ? ' ribbon--chosen' : ''}`} title={b.via === 'elegido' ? 'Elegido por ti' : 'De la ruleta'}>
+              {b.via === 'elegido' ? '✋' : '🎲'} Leyendo
+            </span>
+          )}
           {b.loan && (
             <span className={`loan${daysSince(b.loan.since) >= LONG_LOAN_DAYS ? ' loan--long' : ''}`} aria-hidden="true">
               <small>Prestado</small>

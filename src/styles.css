@@ -680,6 +680,79 @@ p {
   margin: 0.6rem 0 0.2rem;
 }
 
+/* ---------- Varias lecturas a la vez ---------- */
+.reading-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+/* Las lecturas que van después de la primera, más recogidas. */
+.hero--compact .hero-cover {
+  width: clamp(72px, 14vw, 110px);
+}
+
+.hero--compact .hero-text h2 {
+  font-size: clamp(1.15rem, 2.8vw, 1.5rem);
+}
+
+.hero--compact::after {
+  font-size: 7rem;
+  bottom: -30px;
+}
+
+/* De dónde salió la lectura: la ruleta (color del tema) o elegida por ti (el segundo color). */
+.via {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  text-transform: none;
+}
+
+.via--elegido {
+  background: var(--second-soft);
+  color: var(--second-ink);
+}
+
+.hero.is-chosen {
+  box-shadow: var(--shadow), inset 4px 0 0 var(--second);
+}
+
+.hero.is-drawn {
+  box-shadow: var(--shadow), inset 4px 0 0 var(--accent);
+}
+
+.reading-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.8rem 1.1rem;
+  border-radius: 20px;
+  background: rgb(var(--card-rgb) / 0.8);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.reading-more p {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
+.reading-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ribbon--chosen {
+  background: var(--second-mid);
+}
+
 /* ---------- Resumen y filtros ---------- */
 .stats {
   list-style: none;

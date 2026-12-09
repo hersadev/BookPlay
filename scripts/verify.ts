@@ -2,7 +2,8 @@
  * Comprueba las reglas de la biblioteca sin abrir la app:
  *   - alta de libros, repetidos y libros ya leídos
  *   - el sorteo solo elige entre los pendientes no excluidos y es uniforme
- *   - con un libro en lectura no se puede sortear otro hasta terminarlo o abandonarlo
+ *   - con un libro de la ruleta en lectura no se gira otra vez hasta terminarlo o abandonarlo,
+ *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
@@ -40,7 +41,8 @@ import {
   visibleWishes,
   withAnyTag,
   backToPending,
-  currentBook,
+  drawnBook,
+  readingBooks,
   draw,
   drawCandidates,
   DRAW_CHANCES,
@@ -161,19 +163,33 @@ ok(draw(lib, [], () => 0.999999999).book.id === drawCandidates(lib).at(-1)!.id, 
   const t2 = redraw(t1.library);
   const t3 = redraw(t2.library, [t1.book.id]);
   ok(new Set([t1.book.id, t2.book.id, t3.book.id]).size === 3, 'tres tiradas, tres libros distintos');
-  ok(currentBook(t3.library)?.id === t3.book.id && drawCandidates(t3.library).length === 4, 'el tercero se queda en lectura');
+  ok(drawnBook(t3.library)?.id === t3.book.id && drawCandidates(t3.library).length === 4, 'el tercero se queda en lectura');
   const solo = draw(lib, ids.slice(1));
   throws(() => redraw(solo.library, ids.slice(1)), 'sin más libros no hay otra oportunidad');
-  ok(currentBook(solo.library)?.id === solo.book.id, 'y el sorteado se queda');
+  ok(drawnBook(solo.library)?.id === solo.book.id, 'y el sorteado se queda');
 }
 
 // --- Empezar uno a mano ---
 {
   const pick = drawCandidates(lib)[2];
   const s1 = start(lib, pick.id, new Date('2026-12-01T10:00:00Z'));
-  ok(currentBook(s1.library)?.id === pick.id && s1.book.startedAt === '2026-12-01T10:00:00.000Z', 'elegido a mano pasa a leyendo con su fecha');
+  ok(readingBooks(s1.library)[0]?.id === pick.id && drawnBook(s1.library) === undefined && s1.book.startedAt === '2026-12-01T10:00:00.000Z', 'elegido a mano pasa a leyendo con su fecha');
   ok(drawCandidates(s1.library).length === drawCandidates(lib).length - 1, 'el elegido sale del sorteo');
-  throws(() => start(s1.library, drawCandidates(s1.library)[0].id), 'no se empieza otro mientras se lee uno');
+  ok(s1.book.via === 'elegido', 'el elegido a mano queda marcado como elegido');
+  const s2 = start(s1.library, drawCandidates(s1.library)[0].id);
+  ok(readingBooks(s2.library).length === 2, 'se pueden leer varios libros elegidos a la vez');
+  const s3 = draw(s2.library);
+  ok(s3.book.via === 'ruleta' && readingBooks(s3.library).length === 3, 'con elegidos en lectura se puede girar la ruleta');
+  ok(readingBooks(s3.library)[0].id === s3.book.id, 'el de la ruleta sale el primero de las lecturas');
+  throws(() => draw(s3.library), 'pero no otra vez mientras se lee el de la ruleta');
+  const s4 = start(s3.library, drawCandidates(s3.library)[0].id);
+  ok(drawnBook(s4.library)?.id === s3.book.id, 'empezar otro a mano no cambia el de la ruleta');
+  const s5 = redraw(s4.library);
+  ok(readingBooks(s5.library).filter((b) => b.via === 'elegido').length === 3, 'otra oportunidad no toca a los elegidos');
+  const s6 = finish(s5.library, s1.book.id, 'terminado');
+  throws(() => draw(s6), 'terminar un elegido no desbloquea la ruleta');
+  ok(drawnBook(s6)?.id === s5.book.id, 'y el de la ruleta sigue ahí');
+  ok(drawnBook(finish(s6, s5.book.id, 'abandonado')) === undefined, 'cerrar el de la ruleta sí la desbloquea');
   throws(() => start(s1.library, pick.id), 'el que ya se lee no se vuelve a empezar');
   throws(() => start(lib, 'no-existe'), 'no se empieza un libro que no está');
   const prestado = lend(lib, pick.id, 'Marta');
@@ -186,17 +202,17 @@ ok(draw(lib, [], () => 0.999999999).book.id === drawCandidates(lib).at(-1)!.id, 
 // --- Bloqueo mientras se lee ---
 const first = draw(lib, [], () => 0);
 lib = first.library;
-ok(currentBook(lib)?.id === first.book.id, 'el libro sorteado pasa a leyendo');
-ok(currentBook(lib)?.startedAt !== null, 'se guarda la fecha de inicio');
+ok(drawnBook(lib)?.id === first.book.id && first.book.via === 'ruleta', 'el libro sorteado pasa a leyendo, como de la ruleta');
+ok(drawnBook(lib)?.startedAt !== null, 'se guarda la fecha de inicio');
 ok(drawCandidates(lib).length === 4, 'el que se lee ya no es candidato');
 throws(() => draw(lib), 'no se puede sortear con un libro en lectura');
-throws(() => finish(lib, drawCandidates(lib)[0].id, 'terminado'), 'solo se cierra el libro en lectura');
+throws(() => finish(lib, drawCandidates(lib)[0].id, 'terminado'), 'solo se cierra un libro en lectura');
 
 // Terminar sin puntuación ni notas (opcionales)
 lib = finish(lib, first.book.id, 'terminado');
 let closed = lib.books.find((b) => b.id === first.book.id)!;
 ok(closed.status === 'terminado' && closed.rating === null && closed.notes === '', 'se puede terminar sin puntuar ni escribir');
-ok(currentBook(lib) === undefined, 'tras terminar no hay lectura en curso');
+ok(drawnBook(lib) === undefined, 'tras terminar no hay lectura en curso');
 
 // Abandonar con puntuación y notas
 const second = draw(lib);
@@ -224,7 +240,7 @@ throws(() => updateBook(lib, pend.id, { title: '' }), 'el título no queda vací
 // Borrar el libro en lectura libera el sorteo
 const fourth = draw(lib);
 lib = removeBook(fourth.library, fourth.book.id);
-ok(currentBook(lib) === undefined, 'quitar el libro en lectura desbloquea el sorteo');
+ok(drawnBook(lib) === undefined, 'quitar el libro en lectura desbloquea el sorteo');
 
 const s = stats(lib);
 ok(s.total === lib.books.length && s.pendiente + s.leyendo + s.terminado + s.abandonado === s.total, 'las estadísticas cuadran');
@@ -416,8 +432,9 @@ const repaired = parseLibrary({
 });
 ok(repaired.books.length === 3, 'descarta libros sin título');
 ok(new Set(repaired.books.map((b) => b.id)).size === 3, 'ids repetidos se rehacen');
-ok(repaired.books.filter((b) => b.status === 'leyendo').length === 1, 'nunca más de un libro en lectura');
-ok(currentBook(repaired)?.title === 'Dos', 'se queda en lectura el más reciente');
+ok(repaired.books.filter((b) => b.status === 'leyendo').length === 2, 'se pueden importar varios libros en lectura');
+ok(repaired.books.filter((b) => b.via === 'ruleta').length === 1, 'nunca más de un libro de la ruleta');
+ok(drawnBook(repaired)?.title === 'Dos', 'se queda como de la ruleta el más reciente; el otro, como elegido');
 const tres = repaired.books.find((b) => b.title === 'Tres')!;
 ok(tres.status === 'pendiente' && tres.rating === null && tres.cover === null, 'campos raros se normalizan');
 ok(repaired.books.every((b) => Array.isArray(b.quotes) && b.pages === null) && JSON.stringify(repaired.goals) === '{}', 'copias antiguas sin citas, páginas ni reto');

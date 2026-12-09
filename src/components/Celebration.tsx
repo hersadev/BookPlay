@@ -11,6 +11,8 @@ interface Props {
   rating: number | null;
   /** Para la frase: «campeona», «campeón» o sin género. */
   trato: Trato | null;
+  /** Qué toca ahora: girar la ruleta, seguir con otra lectura… */
+  next: string;
   onDone: () => void;
 }
 
@@ -22,7 +24,7 @@ const SHOW_MS = 6000;
  * un estallido detrás de la tarjeta y, con 4 o 5 estrellas, lluvia desde arriba) y una tarjeta
  * con el libro, sus estrellas y una frase. No tapa la app: se puede seguir tocando por debajo.
  */
-export function Celebration({ title, author, cover, rating, trato, onDone }: Props) {
+export function Celebration({ title, author, cover, rating, trato, next, onDone }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [cheer] = useState(() => cheerFor(rating, trato));
   const done = useRef(onDone);
@@ -55,7 +57,7 @@ export function Celebration({ title, author, cover, rating, trato, onDone }: Pro
         <p className="party-title">{title}</p>
         {rating !== null && <Stars value={rating} size="lg" />}
         <p className="party-cheer">{cheer}</p>
-        <p className="party-next">Ya puedes sortear el siguiente</p>
+        <p className="party-next">{next}</p>
       </div>
     </div>
   );

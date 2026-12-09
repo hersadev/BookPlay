@@ -17,7 +17,7 @@ interface Props {
 /** A partir de cuántos libros merece la pena el buscador. */
 const SEARCH_FROM = 8;
 
-/** Elegir sin sorteo el libro que se empieza a leer. */
+/** Elegir sin sorteo un libro para empezarlo, aunque ya se lean otros. */
 export function PickModal({ books, waitingFor, onPick, onClose }: Props) {
   const [query, setQuery] = useState('');
   const q = fold(query.trim());
@@ -25,9 +25,9 @@ export function PickModal({ books, waitingFor, onPick, onClose }: Props) {
   const sorted = [...shown].sort((a, b) => a.title.localeCompare(b.title, 'es', { sensitivity: 'base' }));
 
   return (
-    <Modal title="Elegir mi siguiente libro" onClose={onClose}>
+    <Modal title="Elegir un libro" onClose={onClose}>
       <div className="draw">
-        <p className="muted small">Sin sorteo: toca el libro que te apetece y empiezas a leerlo ya.</p>
+        <p className="muted small">Sin sorteo: toca el libro que te apetece y empiezas a leerlo ya, a la vez que los demás. Queda marcado como elegido por ti, aparte del de la ruleta.</p>
         {books.length >= SEARCH_FROM && (
           <input className="search search--full" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título, autor o saga…" aria-label="Buscar" />
         )}

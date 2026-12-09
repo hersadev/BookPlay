@@ -201,8 +201,8 @@ export function DrawModal({ candidates, lent, waiting, onDraw, onRedraw, onClose
             })}
           </ul>
           <p className="muted small">
-            Tienes {DRAW_CHANCES} oportunidades: si no te convence el que sale, puedes girar otra vez, pero el último se queda sí o sí. Luego no podrás sortear
-            otro hasta que lo termines o lo dejes.
+            Tienes {DRAW_CHANCES} oportunidades: si no te convence el que sale, puedes girar otra vez, pero el último se queda sí o sí. Luego no podrás girar la
+            ruleta otra vez hasta que lo termines o lo dejes (los que elijas tú, sí puedes empezarlos cuando quieras).
           </p>
           <div className="actions">
             <button type="button" className="btn btn--ghost" onClick={onClose}>
