@@ -951,6 +951,66 @@ p {
   color: var(--on-accent);
 }
 
+/* ---------- Bibliotecas por saga o autor ---------- */
+.chip--group {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.lib-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4rem;
+}
+
+.lib-group-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.15rem 1rem;
+  margin: 0 0.4rem 1.1rem;
+}
+
+.lib-group-name {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lib-group-meta {
+  margin: 0;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.lib-group-bar {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  width: 90px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(var(--card-rgb) / 0.9);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  overflow: hidden;
+}
+
+.lib-group-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-2), var(--second));
+}
+
+.lib-group--loose .lib-group-name {
+  font-size: 1.1rem;
+  opacity: 0.85;
+}
+
 .chip-count {
   opacity: 0.6;
   font-weight: 700;

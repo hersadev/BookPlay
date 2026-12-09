@@ -15,6 +15,7 @@
  *   - la frase y la cantidad de confeti al terminar un libro, según las estrellas
  *   - sorteo por largo, papeletas para los olvidados y orden de las sagas
  *   - el trato (femenino, masculino o neutro) con el que habla la app
+ *   - la estantería repartida en bibliotecas por saga o por autor
  * Uso: npm run verify
  */
 import {
@@ -65,6 +66,8 @@ import {
   withLength,
   start,
   startable,
+  groupBooks,
+  LOOSE_GROUP,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
@@ -496,9 +499,13 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
 // --- Apariencia ---
 {
   ok(JSON.stringify(parseLook(null)) === JSON.stringify(DEFAULT_LOOK), 'sin preferencias, la de siempre');
-  ok(JSON.stringify(parseLook({ theme: 'menta', mode: 'oscuro', shelf: 'lomos' })) === '{"theme":"menta","mode":"oscuro","shelf":"lomos"}', 'se leen las preferencias');
-  const weird = parseLook({ theme: 'negro', mode: 1, shelf: 'pila' });
-  ok(weird.theme === 'rosa' && weird.mode === 'auto' && weird.shelf === 'portadas', 'valores raros vuelven a los de siempre');
+  ok(
+    JSON.stringify(parseLook({ theme: 'menta', mode: 'oscuro', shelf: 'lomos', group: 'sagas' })) === '{"theme":"menta","mode":"oscuro","shelf":"lomos","group":"sagas"}',
+    'se leen las preferencias',
+  );
+  ok(parseLook({ theme: 'menta' }).group === 'ninguno', 'las preferencias de antes, sin agrupar, siguen igual');
+  const weird = parseLook({ theme: 'negro', mode: 1, shelf: 'pila', group: 'editoriales' });
+  ok(weird.theme === 'rosa' && weird.mode === 'auto' && weird.shelf === 'portadas' && weird.group === 'ninguno', 'valores raros vuelven a los de siempre');
   ok(isDark('oscuro', false) && !isDark('claro', true) && isDark('auto', true) && !isDark('auto', false), 'el modo automático sigue al sistema');
 }
 
@@ -707,6 +714,46 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(back.books.find((b) => b.title === 'Tomo 3')!.series?.number === 3, 'la saga sobrevive a exportar e importar');
   const old = parseLibrary({ owner: 'A', books: [{ title: 'Viejo' }] });
   ok(old.books[0].series === null, 'las copias antiguas, sin sagas, se leen igual');
+}
+
+// --- Bibliotecas por saga y por autor ---
+{
+  let l = emptyLibrary('A');
+  const add = (title: string, author: string, series: { name: string; number: number | null } | null = null) => {
+    l = addBook(l, { title, author, series }).library;
+  };
+  add('El imperio final', 'Brandon Sanderson', { name: 'Mistborn', number: 1 });
+  add('El héroe de las eras', 'Brandon Sanderson', { name: 'Mistborn', number: 3 });
+  add('El pozo de la ascensión', 'Brandon Sanderson', { name: 'mistborn', number: 2 });
+  add('Elantris', 'brandon sanderson');
+  add('Harry Potter y la piedra filosofal', 'J. K. Rowling', { name: 'Harry Potter', number: 1 });
+  add('Rayuela', 'Julio Cortázar');
+  add('Ficciones', 'Jorge Luis Borges');
+  add('Anónimo', '');
+  const id = (title: string) => l.books.find((b) => b.title === title)!.id;
+  l = markRead(l, id('El imperio final'));
+  const all = visibleBooks(l, 'todos', '', 'recientes');
+
+  const sagas = groupBooks(l, all, 'sagas');
+  ok(sagas.map((g) => g.name).join() === 'Harry Potter,Mistborn,Libros sueltos', 'por sagas: una biblioteca por saga, en orden alfabético, y los sueltos al final');
+  const mist = sagas.find((g) => g.name === 'Mistborn')!;
+  ok(mist.books.map((b) => b.series!.number).join() === '1,2,3', 'los tomos de cada saga van en orden');
+  ok(mist.total === 3 && mist.read === 1, 'cada saga cuenta sus libros y los leídos');
+  ok(mist.next?.title === 'El pozo de la ascensión', 'la saga dice qué tomo toca');
+  ok(sagas.at(-1)!.key === LOOSE_GROUP && sagas.at(-1)!.books.length === 4, 'los libros sin saga van juntos');
+
+  const autores = groupBooks(l, all, 'autores');
+  ok(autores.map((g) => g.name).join() === 'Brandon Sanderson,Otros autores', 'por autores: los autores de un solo libro van juntos');
+  ok(autores[0].books.map((b) => b.title).join() === 'El imperio final,El pozo de la ascensión,El héroe de las eras,Elantris', 'en un autor, sus sagas en orden y luego lo demás (sin fijarse en mayúsculas)');
+  ok(autores[1].books.length === 4, 'los autores sueltos y los libros sin autor van al final');
+
+  // Con filtros, la biblioteca enseña lo que se ve pero cuenta la saga entera.
+  const pending = groupBooks(l, visibleBooks(l, 'pendiente', '', 'recientes'), 'sagas');
+  const mistPending = pending.find((g) => g.name === 'Mistborn')!;
+  ok(mistPending.books.length === 2 && mistPending.total === 3 && mistPending.read === 1, 'con un filtro se ven solo sus libros, pero el progreso es de toda la saga');
+  ok(groupBooks(l, visibleBooks(l, 'todos', 'rayuela', 'recientes'), 'autores').map((g) => g.name).join() === 'Julio Cortázar', 'si solo queda un autor de un libro, lleva su propia biblioteca');
+  ok(groupBooks(l, [], 'sagas').length === 0, 'sin libros no hay bibliotecas');
+  ok(groupBooks(l, visibleBooks(l, 'todos', 'anonimo', 'recientes'), 'autores')[0].name === 'Sin autor', 'los libros sin autor van a «Sin autor»');
 }
 
 // --- Trato ---

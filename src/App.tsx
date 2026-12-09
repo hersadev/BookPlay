@@ -10,6 +10,7 @@ import { NowReading } from './components/NowReading';
 import { PickModal } from './components/PickModal';
 import { ReviewModal } from './components/ReviewModal';
 import { BookShelf, Shelf } from './components/Shelf';
+import { ShelfGroups } from './components/ShelfGroups';
 import { StatsModal } from './components/StatsModal';
 import { SummaryModal } from './components/SummaryModal';
 import { Welcome } from './components/Welcome';
@@ -29,6 +30,7 @@ import {
   finish,
   fold,
   giveBack,
+  groupBooks,
   gotWish,
   lend,
   LibraryError,
@@ -49,6 +51,7 @@ import {
   waitingFor,
   waitingInSeries,
   type Filter,
+  type Grouping,
   type Sort,
 } from './engine/library';
 import { isMobile, persistStorage, useInstall } from './services/install';
@@ -81,6 +84,12 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 type View = 'estanteria' | 'deseos';
+
+const GROUPINGS: { id: Grouping; label: string }[] = [
+  { id: 'ninguno', label: 'Todo junto' },
+  { id: 'sagas', label: 'Por sagas' },
+  { id: 'autores', label: 'Por autores' },
+];
 
 export function App() {
   const [library, setLibrary] = useState<Library | null>(loadLibrary);
@@ -193,6 +202,11 @@ export function App() {
   // Si la etiqueta elegida se queda sin libros, se deja de filtrar por ella.
   const activeTag = tag && tags.some((t) => fold(t.tag) === fold(tag)) ? tag : null;
   const books = visibleBooks(library, filter, query, sort, activeTag);
+  // Por sagas solo tiene sentido si hay alguna; si no, la estantería va de corrido.
+  const hasSeries = library.books.some((b) => b.series);
+  const grouping: Grouping = look.group === 'sagas' && !hasSeries ? 'ninguno' : look.group;
+  const groupings = GROUPINGS.filter((g) => g.id !== 'sagas' || hasSeries);
+  const groups = grouping === 'ninguno' ? [] : groupBooks(library, books, grouping);
   const wishes = visibleWishes(library, query);
   const find = (id: string) => library.books.find((b) => b.id === id);
   const thisYear = new Date().getFullYear();
@@ -420,6 +434,23 @@ export function App() {
                 </select>
                 {shelfToggle}
               </div>
+              <div className="chips chips--tags" role="radiogroup" aria-label="Repartir en bibliotecas">
+                <span className="chips-label" aria-hidden="true">
+                  🗂️
+                </span>
+                {groupings.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={grouping === g.id}
+                    className={`chip chip--group${grouping === g.id ? ' is-on' : ''}`}
+                    onClick={() => updateLook({ group: g.id })}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
               {tags.length > 0 && (
                 <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
                   <span className="chips-label" aria-hidden="true">
@@ -449,6 +480,8 @@ export function App() {
             </div>
           ) : books.length === 0 ? (
             <p className="empty muted">No hay libros que coincidan.</p>
+          ) : grouping !== 'ninguno' ? (
+            <ShelfGroups groups={groups} by={grouping} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
           ) : (
             <BookShelf books={books} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
           )}

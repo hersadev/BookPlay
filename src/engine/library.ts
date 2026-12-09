@@ -851,6 +851,84 @@ export function visibleBooks(lib: Library, filter: Filter, query: string, sort: 
   }
 }
 
+// ---------- Bibliotecas por saga o por autor ----------
+
+export type Grouping = 'ninguno' | 'sagas' | 'autores';
+
+export interface BookGroup {
+  /** Clave estable para React: el nombre plegado, o una fija para los que no tienen grupo. */
+  key: string;
+  name: string;
+  /** Libros del grupo que se ven ahora (con los filtros y la búsqueda aplicados). */
+  books: Book[];
+  /** Cuántos libros del grupo hay en toda la estantería y cuántos están leídos. */
+  total: number;
+  read: number;
+  /** Solo en sagas: el primer tomo que falta por leer. */
+  next?: Book;
+}
+
+/** Clave del grupo «sin saga» / «otros autores»: no puede chocar con un nombre plegado. */
+export const LOOSE_GROUP = '~sueltos';
+
+const groupKey = (b: Book, by: Exclude<Grouping, 'ninguno'>) => (by === 'sagas' ? (b.series ? fold(b.series.name) : '') : fold(b.author));
+
+const byTomo = (a: Book, b: Book) => (a.series?.number ?? MAX_SERIES_NUMBER + 1) - (b.series?.number ?? MAX_SERIES_NUMBER + 1);
+
+/**
+ * Reparte los libros visibles en bibliotecas, una por saga o por autor, en orden alfabético.
+ * Dentro de una saga los tomos van en orden; dentro de un autor, sus sagas primero y en orden,
+ * y el resto como venía. Los libros sin saga (o sin autor) van al final en un grupo aparte, y
+ * por autores también los de autores con un único libro, para no llenar la estantería de
+ * baldas con un solo libro (salvo que no haya más que uno así).
+ */
+export function groupBooks(lib: Library, books: Book[], by: Exclude<Grouping, 'ninguno'>): BookGroup[] {
+  const all = new Map<string, Book[]>();
+  for (const b of lib.books) {
+    const k = groupKey(b, by);
+    if (k) all.set(k, [...(all.get(k) ?? []), b]);
+  }
+  const visible = new Map<string, Book[]>();
+  const loose: Book[] = [];
+  for (const b of books) {
+    const k = groupKey(b, by);
+    if (!k) loose.push(b);
+    else visible.set(k, [...(visible.get(k) ?? []), b]);
+  }
+
+  const groups: BookGroup[] = [];
+  const singles: Book[] = [];
+  const singleKeys = by === 'autores' ? [...visible.keys()].filter((k) => all.get(k)!.length === 1) : [];
+  const bundled = new Set(singleKeys.length > 1 ? singleKeys : []);
+  for (const [k, list] of visible) {
+    if (bundled.has(k)) {
+      singles.push(...list);
+      continue;
+    }
+    const whole = all.get(k)!;
+    // El nombre, con la grafía del primer libro que se añadió (los nuevos van delante).
+    const first = whole.reduceRight((a, b) => (b.addedAt < a.addedAt ? b : a));
+    const group: BookGroup = {
+      key: k,
+      name: by === 'sagas' ? first.series!.name : first.author.trim(),
+      books: [...list].sort(by === 'sagas' ? byTomo : bySeries),
+      total: whole.length,
+      read: whole.filter((b) => b.status === 'terminado').length,
+    };
+    if (by === 'sagas') group.next = [...whole].sort(byTomo).find((b) => b.status === 'pendiente' || b.status === 'leyendo');
+    groups.push(group);
+  }
+  groups.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+
+  const rest = [...singles, ...loose];
+  if (rest.length) {
+    const name = by === 'sagas' ? 'Libros sueltos' : loose.length && !singles.length ? 'Sin autor' : 'Otros autores';
+    // Es un cajón de sastre: se cuenta solo lo que se ve.
+    groups.push({ key: LOOSE_GROUP, name, books: rest, total: rest.length, read: rest.filter((b) => b.status === 'terminado').length });
+  }
+  return groups;
+}
+
 /** Agrupa las sagas por nombre y ordena sus tomos; los libros sueltos van detrás. */
 function bySeries(a: Book, b: Book): number {
   if (!a.series || !b.series) return Number(!a.series) - Number(!b.series);

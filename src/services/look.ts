@@ -1,11 +1,12 @@
 /**
- * Apariencia: tema de color, modo claro/oscuro y vista de la estantería. Es de cada
+ * Apariencia: tema de color, modo claro/oscuro, vista de la estantería y cómo se agrupa. Es de cada
  * dispositivo (como el brillo del móvil), así que va aparte de la biblioteca y no viaja en las copias.
  *
  * `index.html` aplica el tema antes de pintar nada con un script en línea que lee la misma clave:
  * si cambia el formato, hay que cambiarlo allí también.
  */
 import { useEffect, useState } from 'react';
+import type { Grouping } from '../engine/library';
 
 export type Theme = 'rosa' | 'lavanda' | 'melocoton' | 'menta';
 export type Mode = 'auto' | 'claro' | 'oscuro';
@@ -15,6 +16,8 @@ export interface Look {
   theme: Theme;
   mode: Mode;
   shelf: ShelfView;
+  /** Estantería de corrido o repartida en bibliotecas por saga o por autor. */
+  group: Grouping;
 }
 
 export const THEMES: { id: Theme; label: string; swatch: [string, string] }[] = [
@@ -31,7 +34,7 @@ export const MODES: { id: Mode; label: string }[] = [
 ];
 
 const KEY = 'bookplay:look';
-export const DEFAULT_LOOK: Look = { theme: 'rosa', mode: 'auto', shelf: 'portadas' };
+export const DEFAULT_LOOK: Look = { theme: 'rosa', mode: 'auto', shelf: 'portadas', group: 'ninguno' };
 
 /** Lee lo guardado y descarta lo que no se entienda. */
 export function parseLook(raw: unknown): Look {
@@ -40,6 +43,7 @@ export function parseLook(raw: unknown): Look {
     theme: THEMES.some((t) => t.id === r.theme) ? (r.theme as Theme) : DEFAULT_LOOK.theme,
     mode: MODES.some((m) => m.id === r.mode) ? (r.mode as Mode) : DEFAULT_LOOK.mode,
     shelf: r.shelf === 'lomos' || r.shelf === 'portadas' ? r.shelf : DEFAULT_LOOK.shelf,
+    group: r.group === 'sagas' || r.group === 'autores' || r.group === 'ninguno' ? r.group : DEFAULT_LOOK.group,
   };
 }
 

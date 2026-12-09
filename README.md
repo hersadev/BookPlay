@@ -39,6 +39,11 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Sagas.** Al añadir o editar un libro le pones la saga y el número de tomo. El sorteo no te
   da el tomo 3 si tienes el 2 sin leer (abandonarlo también cuenta como pasado), y la ficha te
   dice a qué tomo está esperando. Ordenando por autor, los tomos salen seguidos y en orden.
+- **Bibliotecas por saga o por autor.** Con 🗂️ «Por sagas» o «Por autores» la estantería se
+  reparte en una balda para cada saga (con los tomos en orden) o cada autor, con cuántos tienes,
+  cuántos has leído, una barrita de progreso y, en las sagas, qué tomo te toca. Los libros sin
+  saga y los autores de un solo libro van juntos al final. Funciona con los filtros, la búsqueda
+  y la vista de lomos, y se recuerda en cada dispositivo.
 - **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
   marcarlo como **terminado** o **abandonado**.
 - **Por qué página vas.** En la tarjeta de «Ahora estás leyendo» apuntas la página y ves una barra
@@ -84,7 +89,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
