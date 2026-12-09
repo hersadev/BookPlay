@@ -4,7 +4,7 @@
  * La regla central: solo puede haber un libro «leyendo» a la vez, y solo se llega a ese
  * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
  */
-import type { Book, Library, Loan, Outcome, Review, Series, Status, Wish } from '../types';
+import type { Book, Library, Loan, Outcome, Review, Series, Status, Trato, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -80,16 +80,28 @@ export function cleanRating(r: unknown): number | null {
   return n >= 1 && n <= 5 ? n : null;
 }
 
-export function emptyLibrary(owner: string): Library {
-  const name = cleanName(owner);
-  if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
-  return { version: 1, owner: name, books: [], goals: {}, wishes: [] };
+export const TRATOS: Trato[] = ['femenino', 'masculino', 'neutro'];
+
+export function cleanTrato(t: unknown): Trato | null {
+  return TRATOS.includes(t as Trato) ? (t as Trato) : null;
 }
 
-export function rename(lib: Library, owner: string): Library {
+/** Elige la frase según el trato; si aún no se sabe, la neutra. */
+export function segun<T>(trato: Trato | null, forms: Record<Trato, T>): T {
+  return forms[trato ?? 'neutro'];
+}
+
+export function emptyLibrary(owner: string, trato: Trato | null = null): Library {
+  const name = cleanName(owner);
+  if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
+  return { version: 1, owner: name, trato: cleanTrato(trato), books: [], goals: {}, wishes: [] };
+}
+
+/** Cambia el nombre y, si se da, el trato. */
+export function rename(lib: Library, owner: string, trato: Trato | null = lib.trato): Library {
   const name = cleanName(owner);
   if (!name) throw new LibraryError('El nombre no puede quedar vacío.');
-  return { ...lib, owner: name };
+  return { ...lib, owner: name, trato: cleanTrato(trato) };
 }
 
 /** Clave para detectar repetidos: sin tildes, mayúsculas ni signos. */
@@ -892,7 +904,7 @@ export function parseLibrary(data: unknown): Library {
       b.startedAt = null;
     }
   }
-  return { version: 1, owner, books, goals: cleanGoals(raw.goals), wishes: parseWishes(raw.wishes, seen) };
+  return { version: 1, owner, trato: cleanTrato(raw.trato), books, goals: cleanGoals(raw.goals), wishes: parseWishes(raw.wishes, seen) };
 }
 
 function parseWishes(data: unknown, seen: Set<string>): Wish[] {

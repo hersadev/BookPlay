@@ -66,9 +66,14 @@ export interface Wish {
   notes: string;
 }
 
+/** Cómo quiere que se le hable: «lectora», «lector» o sin marcar género. */
+export type Trato = 'femenino' | 'masculino' | 'neutro';
+
 export interface Library {
   version: 1;
   owner: string;
+  /** `null` mientras no se haya preguntado (bibliotecas de antes de existir la opción). */
+  trato: Trato | null;
   books: Book[];
   /** Reto de lectura: libros que quieres leer cada año (clave: el año, «2027»). */
   goals: Record<string, number>;

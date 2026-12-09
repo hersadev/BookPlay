@@ -140,13 +140,16 @@ export function App() {
     }
   };
 
-  if (!library) return <Welcome onDone={(name) => setLibrary(emptyLibrary(name))} />;
-  if (dialog?.kind === 'rename') {
+  if (!library) return <Welcome onDone={(name, trato) => setLibrary(emptyLibrary(name, trato))} />;
+  if (dialog?.kind === 'rename' || library.trato === null) {
+    const asking = dialog?.kind !== 'rename';
     return (
       <Welcome
+        mode={asking ? 'preguntar' : 'editar'}
         initial={library.owner}
-        onCancel={() => setDialog(null)}
-        onDone={(name) => apply((l) => rename(l, name)) && setDialog(null)}
+        initialTrato={library.trato}
+        onCancel={asking ? undefined : () => setDialog(null)}
+        onDone={(name, trato) => apply((l) => rename(l, name, trato)) && !asking && setDialog(null)}
       />
     );
   }
@@ -236,7 +239,7 @@ export function App() {
                     🎨 Colores y modo noche
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'rename' }))}>
-                    ✏️ Cambiar mi nombre
+                    ✏️ Mi nombre y trato
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), exportLibrary(library), notify('Copia descargada'))}>
                     💾 Exportar copia
@@ -562,7 +565,7 @@ export function App() {
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {party && (
-        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} onDone={() => setParty(null)} />
+        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} onDone={() => setParty(null)} />
       )}
 
       {toast && (

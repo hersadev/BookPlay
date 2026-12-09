@@ -478,6 +478,20 @@ p {
   color: var(--accent-text);
 }
 
+.welcome-trato {
+  width: 100%;
+}
+
+.welcome-trato legend {
+  width: 100%;
+  text-align: center;
+}
+
+.welcome-trato label {
+  flex: 1 1 0;
+  padding: 0.7rem 0.4rem;
+}
+
 /* ---------- Cabecera ---------- */
 .app {
   max-width: 1120px;

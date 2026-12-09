@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { cheerFor, partySize, type PartySize } from '../engine/cheers';
 import { Cover } from './Cover';
 import { Stars } from './Stars';
+import type { Trato } from '../types';
 
 interface Props {
   title: string;
   author: string;
   cover: string | null;
   rating: number | null;
+  /** Para la frase: «campeona», «campeón» o sin género. */
+  trato: Trato | null;
   onDone: () => void;
 }
 
@@ -19,9 +22,9 @@ const SHOW_MS = 6000;
  * un estallido detrás de la tarjeta y, con 4 o 5 estrellas, lluvia desde arriba) y una tarjeta
  * con el libro, sus estrellas y una frase. No tapa la app: se puede seguir tocando por debajo.
  */
-export function Celebration({ title, author, cover, rating, onDone }: Props) {
+export function Celebration({ title, author, cover, rating, trato, onDone }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [cheer] = useState(() => cheerFor(rating));
+  const [cheer] = useState(() => cheerFor(rating, trato));
   const done = useRef(onDone);
   done.current = onDone;
 

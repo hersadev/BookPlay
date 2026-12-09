@@ -14,6 +14,7 @@
  *   - portadas hechas con una foto propia
  *   - la frase y la cantidad de confeti al terminar un libro, según las estrellas
  *   - sorteo por largo, papeletas para los olvidados y orden de las sagas
+ *   - el trato (femenino, masculino o neutro) con el que habla la app
  * Uso: npm run verify
  */
 import {
@@ -48,6 +49,8 @@ import {
   LibraryError,
   markRead,
   parseLibrary,
+  rename,
+  segun,
   removeBook,
   stats,
   updateBook,
@@ -63,12 +66,12 @@ import {
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
-import { CHEERS, cheerFor, partySize } from '../src/engine/cheers';
+import { CHEERS, cheerFor, partySize, say } from '../src/engine/cheers';
 import { packRows, spineSize, SPINE_MAX, SPINE_MIN } from '../src/engine/spines';
 import { tidyDescription } from '../src/services/bookInfo';
 import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
 import { looksSpanish, splitForTranslation } from '../src/services/translate';
-import type { Library } from '../src/types';
+import type { Library, Trato } from '../src/types';
 
 let failures = 0;
 let checks = 0;
@@ -517,9 +520,18 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
 
 // --- Fiesta al terminar ---
 {
-  ok(CHEERS[5].includes(cheerFor(5, () => 0)) && CHEERS[1].includes(cheerFor(1, () => 0.99)), 'la frase va con las estrellas');
-  ok(CHEERS[0].includes(cheerFor(null)) && CHEERS[0].includes(cheerFor(7)), 'sin puntuar (o con algo raro) hay frase igual');
-  ok(cheerFor(3, () => 0.9999999) === CHEERS[3][CHEERS[3].length - 1], 'el azar no se sale de la lista');
+  const texts = (n: 0 | 1 | 2 | 3 | 4 | 5, trato: Trato | null = null) => CHEERS[n].map((c) => say(c, trato));
+  ok(texts(5).includes(cheerFor(5, null, () => 0)) && texts(1).includes(cheerFor(1, null, () => 0.99)), 'la frase va con las estrellas');
+  ok(texts(0).includes(cheerFor(null)) && texts(0).includes(cheerFor(7)), 'sin puntuar (o con algo raro) hay frase igual');
+  ok(cheerFor(3, null, () => 0.9999999) === texts(3).at(-1), 'el azar no se sale de la lista');
+  const last = (n: 0 | 1 | 2 | 3 | 4 | 5) => (CHEERS[n].length - 0.5) / CHEERS[n].length;
+  ok(cheerFor(1, 'femenino', () => last(1)).includes('campeona') && cheerFor(1, 'masculino', () => last(1)).includes('campeón'), 'la frase con género sigue el trato');
+  ok(cheerFor(1, null, () => last(1)) === cheerFor(1, 'neutro', () => last(1)) && !cheerFor(1, 'neutro', () => last(1)).includes('campe'), 'sin trato, la forma neutra');
+  ok(([0, 1, 2, 3, 4, 5] as const).every((n) => CHEERS[n].some((c) => typeof c !== 'string')), 'cada puntuación tiene una frase con género');
+  ok(
+    ([0, 1, 2, 3, 4, 5] as const).every((n) => CHEERS[n].every((c) => typeof c === 'string' || new Set(Object.values(c)).size === 3)),
+    'las tres formas de cada frase son distintas',
+  );
   const sizes = [1, 2, 3, 4, 5].map((n) => partySize(n));
   ok(sizes.every((x, i) => i === 0 || (x.pieces > sizes[i - 1].pieces && x.fancy > sizes[i - 1].fancy)), 'más estrellas, más fiesta');
   ok(!sizes[2].rain && sizes[3].rain && sizes[4].rain, 'con 4 y 5 estrellas llueve confeti');
@@ -630,6 +642,21 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(back.books.find((b) => b.title === 'Tomo 3')!.series?.number === 3, 'la saga sobrevive a exportar e importar');
   const old = parseLibrary({ owner: 'A', books: [{ title: 'Viejo' }] });
   ok(old.books[0].series === null, 'las copias antiguas, sin sagas, se leen igual');
+}
+
+// --- Trato ---
+{
+  ok(emptyLibrary('Ana').trato === null, 'sin elegir, el trato queda por preguntar');
+  ok(emptyLibrary('Ana', 'femenino').trato === 'femenino', 'el trato se guarda al crear la biblioteca');
+  const t = rename(emptyLibrary('Ana', 'femenino'), 'Alex', 'neutro');
+  ok(t.owner === 'Alex' && t.trato === 'neutro', 'nombre y trato se cambian juntos');
+  ok(rename(t, 'Alex B').trato === 'neutro', 'cambiar solo el nombre conserva el trato');
+  ok(parseLibrary({ owner: 'Ana', books: [] }).trato === null, 'las copias antiguas, sin trato, se cargan y se pregunta');
+  ok(parseLibrary({ owner: 'Ana', books: [], trato: 'otro' }).trato === null, 'un trato raro se descarta');
+  const m = emptyLibrary('Leo', 'masculino');
+  ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(m)))) === JSON.stringify(m), 'el trato sobrevive a exportar e importar');
+  const hola = { femenino: 'lectora', masculino: 'lector', neutro: 'amante de los libros' };
+  ok(segun('femenino', hola) === 'lectora' && segun('masculino', hola) === 'lector' && segun(null, hola) === 'amante de los libros', 'segun elige la forma y, sin trato, la neutra');
 }
 
 if (failures) {
