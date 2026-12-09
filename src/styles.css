@@ -687,18 +687,104 @@ p {
   gap: 0.9rem;
 }
 
-/* Las lecturas que van después de la primera, más recogidas. */
-.hero--compact .hero-cover {
-  width: clamp(72px, 14vw, 110px);
+/* Con varias a la vez, fichas pequeñas en una fila que se desliza hacia el lado. */
+.reading-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
 }
 
-.hero--compact .hero-text h2 {
-  font-size: clamp(1.15rem, 2.8vw, 1.5rem);
+.reading-head .eyebrow {
+  margin: 0;
 }
 
-.hero--compact::after {
-  font-size: 7rem;
-  bottom: -30px;
+.reading-track {
+  display: flex;
+  gap: 0.9rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  /* Hueco para que no se corte la sombra de las fichas. */
+  padding: 4px 4px 14px;
+  margin: -4px -4px -6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.hero--card {
+  flex: 0 0 min(300px, 82vw);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  padding: 1rem 1rem 0.9rem;
+  border-radius: 20px;
+  text-align: left;
+  scroll-snap-align: start;
+}
+
+.hero--card::after {
+  font-size: 6rem;
+  bottom: -26px;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  position: relative;
+  z-index: 1;
+}
+
+.hero--card .hero-cover {
+  width: 64px;
+}
+
+.card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.card-title h2 {
+  font-size: 1.1rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-title .hero-author,
+.card-title .muted {
+  font-size: 0.85rem;
+}
+
+.card-title .eyebrow {
+  font-size: 0.7rem;
+}
+
+.hero--card .hero-text {
+  gap: 0.25rem;
+}
+
+.hero--card .hero-actions {
+  gap: 0.4rem;
+  margin: 0.3rem 0 0;
+}
+
+.timer--compact .timer-btn {
+  width: 2.2rem;
+  height: 2.2rem;
+  font-size: 0.85rem;
+}
+
+.timer--compact .timer-clock {
+  font-size: 1.1rem;
 }
 
 /* De dónde salió la lectura: la ruleta (color del tema) o elegida por ti (el segundo color). */
@@ -4165,6 +4251,30 @@ p {
 
   .hero .progress-form {
     align-items: center;
+  }
+
+  /* Las fichas pequeñas siguen alineadas a la izquierda también en el móvil. */
+  .hero--card {
+    text-align: left;
+  }
+
+  .hero--card .progress,
+  .hero--card .progress-form,
+  .hero--card .timer {
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+
+  .hero--card .progress-form {
+    align-items: flex-start;
+  }
+
+  .hero--card .progress-fields {
+    justify-content: flex-start;
+  }
+
+  .hero--card .hero-actions {
+    justify-content: flex-start;
   }
 
   .progress-fields {

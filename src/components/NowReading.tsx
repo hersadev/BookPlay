@@ -89,9 +89,22 @@ export function NowReading(props: Props) {
 
   return (
     <section className="reading-list" aria-label={reading.length === 1 ? 'Lectura actual' : 'Lecturas actuales'}>
-      {reading.map((book, i) => (
-        <ReadingCard key={book.id} book={book} first={i === 0} {...props} />
-      ))}
+      {reading.length === 1 ? (
+        <ReadingCard book={reading[0]} first {...props} />
+      ) : (
+        <>
+          {/* Varias a la vez: fichas pequeñas en fila, con scroll hacia el lado. */}
+          <div className="reading-head">
+            <p className="eyebrow">Estás leyendo {reading.length} libros</p>
+            <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />
+          </div>
+          <div className="reading-track">
+            {reading.map((book) => (
+              <ReadingCard key={book.id} book={book} first={false} compact {...props} />
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Lo que se puede hacer además: girar la ruleta si está libre o empezar otro a la vez. */}
       {drawn ? (
@@ -149,22 +162,39 @@ function ReadingCard({
   streak,
   onStreak,
   onCalendar,
-}: Props & { book: Book; first: boolean }) {
+  compact = false,
+}: Props & { book: Book; first: boolean; compact?: boolean }) {
   const drawn = isDrawn(book);
   const other = timer && timer.bookId !== book.id ? reading.find((b) => b.id === timer.bookId)?.title : undefined;
+  const cover = (
+    <button type="button" className="hero-cover" onClick={() => onOpen(book)} aria-label={`Ver ${book.title}`}>
+      <Cover title={book.title} author={book.author} cover={book.cover} />
+    </button>
+  );
+  const head = (
+    <>
+      <p className="eyebrow">
+        <span className={`via via--${drawn ? 'ruleta' : 'elegido'}`}>{drawn ? '🎲 De la ruleta' : '✋ Elegido por ti'}</span>
+        {first && reading.length === 1 && <> · Ahora estás leyendo</>}
+      </p>
+      <h2>{book.title}</h2>
+      {book.author && <p className="hero-author">{book.author}</p>}
+      <p className="muted">{readingFor(book.startedAt)}</p>
+    </>
+  );
+  const btn = compact ? ' btn--sm' : '';
   return (
-    <article className={`hero hero--reading${first ? '' : ' hero--compact'}${drawn ? ' is-drawn' : ' is-chosen'}`} aria-label={book.title}>
-      <button type="button" className="hero-cover" onClick={() => onOpen(book)} aria-label={`Ver ${book.title}`}>
-        <Cover title={book.title} author={book.author} cover={book.cover} />
-      </button>
+    <article className={`hero hero--reading${compact ? ' hero--card' : ''}${drawn ? ' is-drawn' : ' is-chosen'}`} aria-label={book.title}>
+      {compact ? (
+        <div className="card-head">
+          {cover}
+          <div className="card-title">{head}</div>
+        </div>
+      ) : (
+        cover
+      )}
       <div className="hero-text">
-        <p className="eyebrow">
-          <span className={`via via--${drawn ? 'ruleta' : 'elegido'}`}>{drawn ? '🎲 De la ruleta' : '✋ Elegido por ti'}</span>
-          {first && reading.length === 1 && <> · Ahora estás leyendo</>}
-        </p>
-        <h2>{book.title}</h2>
-        {book.author && <p className="hero-author">{book.author}</p>}
-        <p className="muted">{readingFor(book.startedAt)}</p>
+        {!compact && head}
         <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} />
         <ReadingTimer
           timer={timer?.bookId === book.id ? timer : null}
@@ -172,16 +202,17 @@ function ReadingCard({
           otherRunning={other}
           onStart={() => onTimerStart(book)}
           onStop={onTimerStop}
+          compact={compact}
         />
         {first && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
         <div className="hero-actions">
-          <button type="button" className="btn btn--primary" onClick={() => onFinish(book)}>
+          <button type="button" className={`btn btn--primary${btn}`} onClick={() => onFinish(book)}>
             ¡Lo he terminado!
           </button>
-          <button type="button" className="btn btn--ghost" onClick={() => onAbandon(book)}>
+          <button type="button" className={`btn btn--ghost${btn}`} onClick={() => onAbandon(book)}>
             Lo dejo
           </button>
-          <button type="button" className="btn btn--soft" onClick={() => onCuriosities(book)}>
+          <button type="button" className={`btn btn--soft${btn}`} onClick={() => onCuriosities(book)}>
             ✨ Curiosidades
           </button>
         </div>
