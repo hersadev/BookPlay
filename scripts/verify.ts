@@ -11,7 +11,7 @@
  *   - año y sinopsis (y la limpieza de las descripciones de Open Library y Google Books)
  *   - medidas de los lomos y preferencias de apariencia
  *   - cuándo traducir una sinopsis y cómo se trocea para el traductor
- *   - portadas hechas con una foto propia
+ *   - portadas hechas con una foto propia (y el recorte con perspectiva de sus bordes)
  *   - la frase y la cantidad de confeti al terminar un libro, según las estrellas
  *   - sorteo por largo, papeletas para los olvidados y orden de las sagas
  *   - el trato (femenino, masculino o neutro) con el que habla la app
@@ -69,6 +69,7 @@ import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine
 import { CHEERS, cheerFor, partySize, say } from '../src/engine/cheers';
 import { packRows, spineSize, SPINE_MAX, SPINE_MIN } from '../src/engine/spines';
 import { tidyDescription } from '../src/services/bookInfo';
+import { clampQuad, defaultQuad, isConvex, mapPoint, quadSize, rotateQuad, squareToQuad, warpQuad, type Quad } from '../src/engine/perspective';
 import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
 import { looksSpanish, splitForTranslation } from '../src/services/translate';
 import type { Library, Trato } from '../src/types';
@@ -516,6 +517,52 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(addBook(emptyLibrary('A'), { title: 'Foto', cover: huge }).book.cover === null, 'ni una foto sin reducir');
   const back = parseLibrary(JSON.parse(JSON.stringify(addBook(emptyLibrary('A'), { title: 'Foto', cover: jpeg }).library)));
   ok(back.books[0].cover === jpeg, 'la foto sobrevive a exportar e importar');
+}
+
+// --- Recorte de los bordes de la foto ---
+{
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const sameQuad = (a: Quad, b: Quad) => a.every((p, i) => near(p.x, b[i].x) && near(p.y, b[i].y));
+  const tilted: Quad = [{ x: 30, y: 10 }, { x: 180, y: 40 }, { x: 170, y: 290 }, { x: 10, y: 260 }];
+  const m = squareToQuad(tilted);
+  const corners = [mapPoint(m, 0, 0), mapPoint(m, 1, 0), mapPoint(m, 1, 1), mapPoint(m, 0, 1)] as Quad;
+  ok(sameQuad(corners, tilted), 'las esquinas del recorte caen justo en las marcadas');
+  const rect: Quad = [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 170 }, { x: 10, y: 170 }];
+  const c = mapPoint(squareToQuad(rect), 0.5, 0.5);
+  ok(near(c.x, 60) && near(c.y, 95), 'un recorte recto es una simple escala');
+
+  const d = defaultQuad(1200, 1600, 2 / 3);
+  const ds = quadSize(d);
+  ok(near(ds.width / ds.height, 2 / 3) && isConvex(d), 'el recorte de partida tiene forma de portada');
+  ok(d.every((p) => p.x > 0 && p.x < 1200 && p.y > 0 && p.y < 1600), 'y deja las esquinas dentro de la foto');
+  const wide = quadSize(defaultQuad(1600, 900, 2 / 3));
+  ok(wide.height < 900 && near(wide.width / wide.height, 2 / 3), 'también en una foto apaisada');
+
+  ok(isConvex(tilted), 'un recorte torcido vale');
+  ok(!isConvex([tilted[1], tilted[0], tilted[2], tilted[3]]), 'uno con las esquinas cruzadas no');
+  ok(!isConvex([tilted[0], tilted[3], tilted[2], tilted[1]]), 'ni uno del revés');
+  ok(!isConvex([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 100 }]), 'ni uno con una esquina metida hacia dentro');
+  ok(sameQuad(clampQuad([{ x: -5, y: -5 }, { x: 900, y: 0 }, { x: 900, y: 900 }, { x: 0, y: 900 }], 200, 300), [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 300 }, { x: 0, y: 300 }]), 'las esquinas no se salen de la foto');
+
+  // Girar la foto (200 × 300) a la derecha: la esquina de arriba-izquierda sigue siéndolo y el recorte sigue derecho.
+  const r = rotateQuad(rect, 300);
+  ok(isConvex(r) && sameQuad(r, [{ x: 130, y: 10 }, { x: 280, y: 10 }, { x: 280, y: 110 }, { x: 130, y: 110 }]), 'girar la foto gira el recorte con ella');
+  ok(sameQuad(rotateQuad(rotateQuad(rotateQuad(rotateQuad(tilted, 300), 200), 300), 200), tilted), 'cuatro giros dejan el recorte como estaba');
+
+  // Una foto de 4 × 4 con un cuadrado rojo arriba a la izquierda y el resto azul.
+  const px = new Uint8ClampedArray(4 * 4 * 4);
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const o = (y * 4 + x) * 4;
+      const red = x < 2 && y < 2;
+      px.set(red ? [255, 0, 0, 255] : [0, 0, 255, 255], o);
+    }
+  }
+  const src = { width: 4, height: 4, data: px };
+  const whole = warpQuad(src, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }], 4, 4);
+  ok(whole.every((v, i) => v === px[i]), 'recortar la foto entera la deja igual');
+  const corner = warpQuad(src, [{ x: 0.5, y: 0.5 }, { x: 1.5, y: 0.5 }, { x: 1.5, y: 1.5 }, { x: 0.5, y: 1.5 }], 2, 3);
+  ok(corner.length === 2 * 3 * 4 && [0, 4, 8, 12, 16, 20].every((o) => corner[o] === 255 && corner[o + 2] === 0), 'recortar solo el cuadrado rojo da todo rojo, estirado a la forma pedida');
 }
 
 // --- Fiesta al terminar ---

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { searchCovers, type CoverResult } from '../services/covers';
-import { isPhoto, photoToCover } from '../services/photoCover';
+import { isPhoto, openPhoto } from '../services/photoCover';
 import { Cover } from './Cover';
+import { CropEditor, type Crop } from './CropEditor';
+import type { Quad } from '../engine/perspective';
 
 interface Props {
   title: string;
@@ -29,19 +31,51 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
   const [photoState, setPhotoState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // La foto original y el último recorte, para poder volver a ajustar los bordes sin repetirla.
+  const [crop, setCrop] = useState<Omit<Crop, 'cover'> | null>(null);
+  const [editing, setEditing] = useState<{ photo: HTMLCanvasElement; quad?: Quad } | null>(null);
+
   const onPhoto = async (file: File | undefined) => {
     if (fileInput.current) fileInput.current.value = '';
     if (!file) return;
     setPhotoState({ busy: true });
     try {
-      const url = await photoToCover(file);
-      setPhoto(url);
+      setEditing({ photo: await openPhoto(file) });
       setPhotoState({ busy: false });
-      pick.current(url);
     } catch (e) {
       setPhotoState({ busy: false, error: e instanceof Error ? e.message : 'No he podido usar esa foto.' });
     }
   };
+
+  /** Vuelve a abrir el editor con la foto de ahora (la original si se hizo en esta visita). */
+  const adjust = async () => {
+    if (crop) return setEditing(crop);
+    if (!photo) return;
+    setPhotoState({ busy: true });
+    try {
+      setEditing({ photo: await openPhoto(photo) });
+      setPhotoState({ busy: false });
+    } catch (e) {
+      setPhotoState({ busy: false, error: e instanceof Error ? e.message : 'No he podido abrir tu foto.' });
+    }
+  };
+
+  const onCropped = ({ cover, ...rest }: Crop) => {
+    setEditing(null);
+    setCrop(rest);
+    setPhoto(cover);
+    setPhotoState({ busy: false });
+    pick.current(cover);
+  };
+
+  const editor = editing && (
+    <CropEditor photo={editing.photo} start={editing.quad} onCancel={() => setEditing(null)} onDone={onCropped} />
+  );
+  const adjustButton = photo && value === photo && (
+    <button type="button" className="btn btn--link picker-adjust" onClick={() => void adjust()} disabled={photoState.busy}>
+      ✂️ Ajustar los bordes de tu foto
+    </button>
+  );
 
   // Sin `capture`: así el móvil deja elegir entre hacer la foto o cogerla de la galería.
   const photoInput = (
@@ -93,8 +127,10 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
           )}
           <PhotoTile busy={photoState.busy} again={Boolean(photo)} onClick={() => fileInput.current?.click()} />
         </div>
+        {adjustButton}
         {photoError}
         {photoInput}
+        {editor}
       </div>
     );
   }
@@ -146,8 +182,10 @@ export function CoverPicker({ title, author, value, onPick, searchNonce, autoPic
         )}
         <PhotoTile busy={photoState.busy} again={Boolean(photo)} onClick={() => fileInput.current?.click()} />
       </div>
+      {adjustButton}
       {photoError}
       {photoInput}
+      {editor}
     </div>
   );
 }
@@ -162,7 +200,7 @@ function PhotoTile({ busy, again, onClick }: { busy: boolean; again: boolean; on
       className="picker-item picker-photo"
       onClick={onClick}
       disabled={busy}
-      title="Hazla de frente, con la portada llenando la foto: se recorta con la forma de un libro"
+      title="Hazle una foto a la portada y luego ajusta las esquinas: se endereza sola"
     >
       {busy ? <span className="spinner" aria-hidden="true" /> : <span className="picker-photo-icon" aria-hidden="true">📷</span>}
       <span className="picker-photo-label">{busy ? 'Preparando…' : again ? 'Otra foto' : 'Hazle una foto'}</span>
