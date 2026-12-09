@@ -1,66 +1,152 @@
 import { useState, type FormEvent } from 'react';
-import { progress } from '../engine/library';
+import { cleanPages, progress } from '../engine/library';
 import type { Book } from '../types';
+
+/** Lo que se apunta: páginas leídas o la página por la que vas, y qué día. */
+export interface ProgressInput {
+  mode: 'avance' | 'pagina';
+  value: number;
+  /** Total de páginas nuevo; `undefined` si no se cambia. */
+  pages?: number | null;
+  day: 'hoy' | 'ayer';
+}
 
 interface Props {
   book: Book;
+  /** Páginas de este libro apuntadas hoy. */
+  today: number;
   /** Devuelve `true` si se ha guardado (si no, el aviso ya cuenta por qué). */
-  onSave: (page: number, pages?: number | null) => boolean;
+  onSave: (input: ProgressInput) => boolean;
 }
 
 const fmt = (n: number) => n.toLocaleString('es-ES');
 
-/** Barra de progreso del libro que estás leyendo, con un formulario corto para apuntar la página. */
-export function ReadingProgress({ book, onSave }: Props) {
+/**
+ * Barra de progreso del libro que estás leyendo, con un formulario corto para apuntar cuántas
+ * páginas has leído (o por cuál vas). El total se puede cambiar ahí mismo, por si tu edición
+ * no tiene las mismas páginas que la de internet.
+ */
+export function ReadingProgress({ book, today, onSave }: Props) {
   const [editing, setEditing] = useState(false);
-  const [page, setPage] = useState('');
+  const [mode, setMode] = useState<ProgressInput['mode']>('avance');
+  const [value, setValue] = useState('');
   const [pages, setPages] = useState('');
+  const [day, setDay] = useState<ProgressInput['day']>('hoy');
   const p = progress(book);
 
   const open = () => {
-    setPage(book.currentPage ? String(book.currentPage) : '');
+    setMode('avance');
+    setValue('');
     setPages(book.pages ? String(book.pages) : '');
+    setDay('hoy');
     setEditing(true);
   };
 
+  const switchMode = (m: ProgressInput['mode']) => {
+    setMode(m);
+    setValue(m === 'pagina' && book.currentPage ? String(book.currentPage) : '');
+  };
+
+  // El total escrito: `undefined` si no cambia (o se deja vacío).
+  const typedTotal = pages.trim() ? Number(pages) : null;
+  const newTotal = typedTotal === null || typedTotal === book.pages ? undefined : typedTotal;
+  const total = newTotal === undefined ? book.pages : cleanPages(newTotal);
+  const n = value.trim() ? Number(value) : null;
+  const target = n === null || !Number.isInteger(n) ? null : mode === 'avance' ? (book.currentPage ?? 0) + n : n;
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const n = page.trim() ? Number(page) : 0;
-    const total = book.pages ? undefined : pages.trim() ? Number(pages) : null;
-    if (onSave(n, total)) setEditing(false);
+    // Sin páginas leídas pero con otro total: solo se corrige el total.
+    const input: ProgressInput | null =
+      mode === 'avance' && n === null
+        ? newTotal === undefined
+          ? null
+          : { mode: 'pagina', value: book.currentPage ?? 0, pages: newTotal, day }
+        : { mode, value: n ?? 0, pages: newTotal, day };
+    if (input && onSave(input)) setEditing(false);
   };
 
   if (editing) {
     return (
       <form className="progress-form" onSubmit={submit}>
-        <label>
-          <span>Voy por la página</span>
-          <input type="number" inputMode="numeric" min={0} max={book.pages ?? undefined} value={page} onChange={(e) => setPage(e.target.value)} autoFocus />
-        </label>
-        {book.pages ? (
-          <span className="muted">de {fmt(book.pages)}</span>
-        ) : (
+        <div className="seg" role="radiogroup" aria-label="Qué quieres apuntar">
+          <button type="button" role="radio" aria-checked={mode === 'avance'} className={mode === 'avance' ? 'is-on' : ''} onClick={() => switchMode('avance')}>
+            Páginas leídas
+          </button>
+          <button type="button" role="radio" aria-checked={mode === 'pagina'} className={mode === 'pagina' ? 'is-on' : ''} onClick={() => switchMode('pagina')}>
+            Voy por la página
+          </button>
+        </div>
+        <div className="progress-fields">
           <label>
-            <span>de</span>
-            <input type="number" inputMode="numeric" min={1} value={pages} onChange={(e) => setPages(e.target.value)} placeholder="total" aria-label="Páginas que tiene el libro" />
+            <span>{mode === 'avance' ? 'He leído' : 'Página'}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={mode === 'avance' ? 1 : 0}
+              max={total ?? undefined}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={mode === 'avance' ? 'páginas' : book.currentPage ? String(book.currentPage) : '0'}
+              autoFocus
+            />
           </label>
-        )}
-        <button type="submit" className="btn btn--primary btn--sm">
-          Guardar
-        </button>
-        <button type="button" className="btn btn--link" onClick={() => setEditing(false)}>
-          Cancelar
-        </button>
+          <label>
+            <span>De un total de</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={pages}
+              onChange={(e) => setPages(e.target.value)}
+              placeholder="páginas"
+              aria-label="Páginas que tiene tu edición"
+            />
+          </label>
+          <div className="seg seg--sm" role="radiogroup" aria-label="Cuándo">
+            {(['hoy', 'ayer'] as const).map((d) => (
+              <button key={d} type="button" role="radio" aria-checked={day === d} className={day === d ? 'is-on' : ''} onClick={() => setDay(d)}>
+                {d === 'hoy' ? 'Hoy' : 'Ayer'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="muted small progress-hint">
+          {target !== null && total ? (
+            target > total ? (
+              <>Te pasas: el libro tiene {fmt(total)} páginas. Si tu edición tiene más, cambia el total.</>
+            ) : (
+              <>
+                Irás por la página <strong>{fmt(target)}</strong> de {fmt(total)} · {Math.floor((target / total) * 100)} %
+              </>
+            )
+          ) : book.pages ? (
+            'Si tu edición tiene otras páginas, cambia el total.'
+          ) : (
+            'Con el total de páginas verás el porcentaje.'
+          )}
+        </p>
+        <div className="progress-buttons">
+          <button type="submit" className="btn btn--primary btn--sm" disabled={mode === 'avance' && n === null && newTotal === undefined}>
+            Guardar
+          </button>
+          <button type="button" className="btn btn--link" onClick={() => setEditing(false)}>
+            Cancelar
+          </button>
+        </div>
       </form>
     );
   }
 
+  const todayNote = today > 0 && <span className="progress-today">Hoy: +{fmt(today)} págs.</span>;
+
   if (!p) {
     return (
       <div className="progress progress--empty">
-        <span className="muted">{book.currentPage ? `Vas por la página ${fmt(book.currentPage)}.` : '¿Por qué página vas?'}</span>
+        <span className="muted">{book.currentPage ? `Vas por la página ${fmt(book.currentPage)}.` : '¿Cuánto has leído?'}</span>
+        {todayNote}
         <button type="button" className="btn btn--soft btn--sm" onClick={open}>
-          Apuntar página
+          ＋ Apuntar lectura
         </button>
       </div>
     );
@@ -88,9 +174,10 @@ export function ReadingProgress({ book, onSave }: Props) {
           ) : (
             <>Aún en la primera página · {fmt(p.pages)} en total</>
           )}
+          {todayNote && <> · {todayNote}</>}
         </span>
         <button type="button" className="btn btn--soft btn--sm" onClick={open}>
-          Apuntar página
+          ＋ Apuntar lectura
         </button>
       </div>
     </div>

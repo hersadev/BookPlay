@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { formatIsbn, looksLikeIsbn, normalizeIsbn } from '../engine/isbn';
-import { allSeries, allTags, findDuplicate, findWish, type NewBook } from '../engine/library';
+import { allSeries, allTags, findDuplicate, findWish, genreSuggestions, type NewBook } from '../engine/library';
 import { workSynopsis } from '../services/bookInfo';
 import type { CoverResult } from '../services/covers';
 import { lookupIsbn, type Edition } from '../services/isbnLookup';
@@ -13,6 +13,7 @@ import { Cover } from './Cover';
 import { CoverPicker } from './CoverPicker';
 import { Modal } from './Modal';
 import { readSeries, SeriesFields, type SeriesDraft } from './SeriesFields';
+import { GenreField } from './GenreField';
 import { TagInput } from './TagInput';
 
 interface Props {
@@ -47,6 +48,7 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   const synopsisCtrl = useRef<AbortController | null>(null);
   const [alreadyRead, setAlreadyRead] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
+  const [genre, setGenre] = useState('');
   const [series, setSeries] = useState<SeriesDraft>({ name: '', number: '' });
   const [nonce, setNonce] = useState(0);
   const [searchedFor, setSearchedFor] = useState('');
@@ -181,7 +183,7 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
   const add = (again: boolean) => {
     if (!title.trim() || busy || blocked || !factsOk || looksLikeIsbn(title)) return;
     const data = { title, author, cover, isbn, pages, year, synopsis };
-    onAdd(wish ? data : { ...data, alreadyRead, tags, series: seriesRead.series }, again);
+    onAdd(wish ? data : { ...data, alreadyRead, tags, series: seriesRead.series, genre }, again);
   };
 
   const enter = () => {
@@ -307,6 +309,7 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
         ) : (
           <>
             <SeriesFields value={series} onChange={setSeries} suggestions={allSeries(library)} />
+            <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions(library)} />
             <TagInput value={tags} onChange={setTags} suggestions={allTags(library).map((t) => t.tag)} />
 
             <fieldset className="segmented">

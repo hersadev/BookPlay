@@ -2559,10 +2559,264 @@ p {
 
 .progress-form {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.1rem;
+  max-width: 440px;
+}
+
+.progress-fields {
+  display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.6rem;
-  margin: 0.4rem 0 0.1rem;
+}
+
+.progress-hint {
+  margin: 0;
+}
+
+.progress-hint strong {
+  color: var(--ink);
+}
+
+.progress-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.progress-today {
+  font-weight: 800;
+  color: var(--ok);
+}
+
+/* Botones en grupo, para elegir una cosa u otra («Páginas leídas» / «Voy por la página»). */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.seg button {
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg button.is-on {
+  background: var(--card);
+  color: var(--accent-text);
+  box-shadow: 0 1px 4px rgb(var(--plank-rgb) / 0.18), inset 0 0 0 1.5px var(--accent-2);
+}
+
+.seg button:focus-visible {
+  outline: 3px solid var(--second);
+}
+
+.seg--sm {
+  align-self: flex-end;
+  margin-bottom: 0.25rem;
+}
+
+.seg--sm button {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+}
+
+/* ---------- Racha ---------- */
+.streak-badge {
+  align-self: flex-start;
+  border: 0;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  cursor: pointer;
+}
+
+.streak-badge.is-off {
+  background: var(--bg);
+  color: var(--ink-soft);
+}
+
+.streak-badge.is-pending {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.streak-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.streak-head p {
+  margin: 0.15rem 0 0;
+}
+
+.streak-flame {
+  font-size: 2.2rem;
+  line-height: 1;
+}
+
+.streak-flame.is-off {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-transform: capitalize;
+}
+
+.cal-nav .btn--icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  font-size: 1.2rem;
+}
+
+.cal-nav .btn--icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px 0;
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.cal-wd {
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+  padding-bottom: 0.2rem;
+}
+
+.cal-day {
+  position: relative;
+  aspect-ratio: 1;
+  max-height: 46px;
+  margin: 0 2px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.cal-day:disabled {
+  background: none;
+  color: var(--ink-soft);
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Un día pasado sin lectura: solo el contorno, para no confundirlo con uno de pocas páginas. */
+.cal-day.lv-0:not(:disabled) {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+/* Del menos al más leído: el color del tema, cada vez más intenso. */
+.cal-day.lv-1 {
+  background: rgb(var(--accent-rgb) / 0.22);
+}
+
+.cal-day.lv-2 {
+  background: rgb(var(--accent-rgb) / 0.42);
+}
+
+.cal-day.lv-3 {
+  background: rgb(var(--accent-rgb) / 0.68);
+  color: var(--on-accent);
+}
+
+.cal-day.lv-4 {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* La franja que une dos días seguidos de lectura. */
+.cal-day.is-joined::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 4px;
+  height: 6px;
+  translate: 0 -50%;
+  background: rgb(var(--accent-rgb) / 0.4);
+}
+
+.cal-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.cal-day.is-picked {
+  outline: 3px solid var(--second);
+  outline-offset: 1px;
+}
+
+.cal-day:focus-visible {
+  outline: 3px solid var(--second);
+}
+
+.cal-sum {
+  margin: 0;
+  text-align: center;
+}
+
+.cal-detail {
+  font-size: 0.92rem;
+}
+
+.cal-detail ul {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.cal-detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.cal-detail li span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-detail li .muted {
+  flex: none;
 }
 
 .progress-form label {
@@ -2947,6 +3201,24 @@ p {
   color: var(--plum);
 }
 
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card-head .seg--sm {
+  align-self: auto;
+  margin: 0;
+}
+
+.month-chips {
+  margin-top: -0.4rem;
+  flex-wrap: wrap;
+}
+
 .months {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -2957,11 +3229,26 @@ p {
   flex-direction: column;
   align-items: center;
   outline: none;
-  cursor: default;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+
+.months.has-pick .month:not(.is-picked) .month-bar {
+  opacity: 0.35;
+}
+
+.month.is-picked .month-name {
+  color: var(--accent-text);
 }
 
 .month-plot {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
   height: 130px;
   padding-top: 26px;
@@ -3058,6 +3345,79 @@ p {
   margin-left: 0.4rem;
   font-weight: 400;
   font-size: 0.9rem;
+}
+
+.genres {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.genres li {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+}
+
+.genre-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.genre-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.genre-bar span {
+  display: block;
+  height: 100%;
+  min-width: 10px;
+  border-radius: 999px;
+  background: var(--second);
+}
+
+.genres li.is-top .genre-bar span {
+  background: linear-gradient(90deg, var(--accent-2), var(--second));
+}
+
+.genre-count {
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  min-width: 2.6rem;
+  text-align: right;
+}
+
+.month-genres {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.month-genres li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  font-weight: 700;
+}
+
+.month-genres .btn--link {
+  padding: 0;
+  text-transform: capitalize;
+  font-weight: 700;
 }
 
 .best-book {
@@ -3404,9 +3764,23 @@ p {
   }
 
   .hero .progress,
-  .hero .progress-form {
+  .hero .progress-form,
+  .hero .streak-badge {
     align-self: center;
     justify-content: center;
+  }
+
+  .hero .progress-form {
+    align-items: center;
+  }
+
+  .progress-fields {
+    justify-content: center;
+  }
+
+  .cal-day {
+    border-radius: 9px;
+    font-size: 0.8rem;
   }
 
   .tiles {

@@ -4,7 +4,7 @@
  * La regla central: solo puede haber un libro «leyendo» a la vez, y solo se llega a ese
  * estado con un sorteo. Hasta que no se marca como terminado o abandonado no se sortea otro.
  */
-import type { Book, Library, Loan, Outcome, Review, Series, Status, Trato, Wish } from '../types';
+import type { Book, Library, Loan, Outcome, ReadingDay, Review, Series, Status, Trato, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -22,6 +22,7 @@ export const MAX_TAG = 30;
 export const MAX_TAGS = 12;
 export const MAX_SYNOPSIS = 3000;
 export const MAX_SERIES_NUMBER = 999;
+export const MAX_GENRE = 40;
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -94,7 +95,7 @@ export function segun<T>(trato: Trato | null, forms: Record<Trato, T>): T {
 export function emptyLibrary(owner: string, trato: Trato | null = null): Library {
   const name = cleanName(owner);
   if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
-  return { version: 1, owner: name, trato: cleanTrato(trato), books: [], goals: {}, wishes: [] };
+  return { version: 1, owner: name, trato: cleanTrato(trato), books: [], goals: {}, wishes: [], log: [] };
 }
 
 /** Cambia el nombre y, si se da, el trato. */
@@ -241,6 +242,73 @@ export function waitingFor(lib: Library, book: Book): Book | undefined {
     .sort((a, b) => a.series!.number! - b.series!.number!)[0];
 }
 
+// ---------- Géneros ----------
+
+/** Géneros que se sugieren al escribir. Se puede poner cualquier otro. */
+export const GENRES = [
+  'Aventuras',
+  'Biografía',
+  'Ciencia ficción',
+  'Clásico',
+  'Cómic',
+  'Contemporánea',
+  'Cuentos',
+  'Divulgación',
+  'Distopía',
+  'Ensayo',
+  'Fantasía',
+  'Histórica',
+  'Humor',
+  'Infantil',
+  'Juvenil',
+  'Memorias',
+  'Misterio',
+  'Novela negra',
+  'Poesía',
+  'Romántica',
+  'Teatro',
+  'Terror',
+  'Thriller',
+  'Viajes',
+];
+
+/**
+ * Limpia un género. Se escribe como ya estuviera en la estantería o, si no, como en la lista
+ * de sugeridos («ciencia ficcion» se guarda como «Ciencia ficción»).
+ */
+export function cleanGenre(g: unknown, known: string[] = []): string | null {
+  const name = cleanText(g, MAX_GENRE);
+  const k = fold(name);
+  if (!k) return null;
+  return known.find((x) => fold(x) === k) ?? GENRES.find((x) => fold(x) === k) ?? name;
+}
+
+/** Géneros que hay en la estantería, en orden alfabético. */
+export function allGenres(lib: Library, exceptId?: string): string[] {
+  const byKey = new Map<string, string>();
+  for (const b of lib.books) {
+    if (b.genre && b.id !== exceptId && !byKey.has(fold(b.genre))) byKey.set(fold(b.genre), b.genre);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+
+/** Para el desplegable: los de la estantería y los sugeridos, sin repetir. */
+export function genreSuggestions(lib: Library, exceptId?: string): string[] {
+  const used = allGenres(lib, exceptId);
+  const keys = new Set(used.map(fold));
+  return [...used, ...GENRES.filter((g) => !keys.has(fold(g)))].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+
+const GENRE_KEYS = new Set(GENRES.map(fold));
+
+/**
+ * El género de un libro para las estadísticas. Si no tiene, vale la primera etiqueta que sea
+ * un género conocido: así cuentan los libros que ya llevaban «Fantasía» como etiqueta.
+ */
+export function genreOf(book: Book): string | null {
+  return book.genre ?? book.tags.find((t) => GENRE_KEYS.has(fold(t))) ?? null;
+}
+
 export interface NewBook {
   title: string;
   author?: string;
@@ -253,6 +321,7 @@ export interface NewBook {
   alreadyRead?: boolean;
   tags?: string[];
   series?: { name: string; number: number | null } | null;
+  genre?: string | null;
 }
 
 /**
@@ -283,6 +352,7 @@ export function addBook(lib: Library, input: NewBook, now = new Date()): { libra
     tags: cleanTags(input.tags, knownTags(lib)),
     loan: null,
     series: cleanSeries(input.series, allSeries(lib)),
+    genre: cleanGenre(input.genre, allGenres(lib)),
   };
   const fulfilled = findWish(lib, book.title, book.author, undefined, book.isbn);
   const wishes = fulfilled ? lib.wishes.filter((w) => w.id !== fulfilled.id) : lib.wishes;
@@ -350,6 +420,7 @@ export interface BookPatch {
   notes?: string;
   tags?: string[];
   series?: { name: string; number: number | null } | null;
+  genre?: string | null;
 }
 
 /** Cambia datos del libro. El estado no se toca aquí: tiene sus propias reglas. */
@@ -372,20 +443,47 @@ export function updateBook(lib: Library, id: string, patch: BookPatch): Library 
   next.currentPage = cleanCurrentPage(next.currentPage, next.pages);
   if (patch.tags !== undefined) next.tags = cleanTags(patch.tags, knownTags(lib, id));
   if (patch.series !== undefined) next.series = cleanSeries(patch.series, allSeries(lib, id));
+  if (patch.genre !== undefined) next.genre = cleanGenre(patch.genre, allGenres(lib, id));
   return replace(lib, next);
 }
 
+/** El total de páginas tras cambiarlo (`undefined`: no se toca). */
+function totalFor(book: Book, pages: number | null | undefined): number | null {
+  if (pages === undefined) return book.pages;
+  const total = cleanPages(pages);
+  if (pages !== null && total === null) throw new LibraryError('Escribe cuántas páginas tiene el libro.');
+  return total;
+}
+
 /**
- * Apunta la página por la que vas. Si aún no se sabía cuántas páginas tiene el libro,
- * se puede decir a la vez.
+ * Apunta la página por la que vas. A la vez se puede decir (o corregir, si tu edición no tiene
+ * las mismas que la de internet) cuántas páginas tiene el libro. Lo avanzado queda apuntado
+ * en el diario del día `now`; si la página va hacia atrás, se descuenta de ese día.
  */
-export function setProgress(lib: Library, id: string, page: number, pages?: number | null): Library {
+export function setProgress(lib: Library, id: string, page: number, pages?: number | null, now = new Date()): Library {
   const book = getBook(lib, id);
-  const total = pages === undefined ? book.pages : cleanPages(pages);
-  if (pages !== undefined && pages !== null && total === null) throw new LibraryError('Escribe cuántas páginas tiene el libro.');
+  const total = totalFor(book, pages);
   if (!Number.isInteger(page) || page < 0) throw new LibraryError('Escribe la página por la que vas.');
   if (total !== null && page > total) throw new LibraryError(`Ese libro tiene ${total} páginas.`);
-  return replace(lib, { ...book, pages: total, currentPage: page === 0 ? null : page });
+  const lib2 = replace(lib, { ...book, pages: total, currentPage: page === 0 ? null : page });
+  return { ...lib2, log: logPages(lib.log, id, page - (book.currentPage ?? 0), dayKey(now)) };
+}
+
+/** Apunta cuántas páginas has leído (desde la página en la que ibas). */
+export function advance(lib: Library, id: string, read: number, pages?: number | null, now = new Date()): Library {
+  const book = getBook(lib, id);
+  const total = totalFor(book, pages);
+  if (!Number.isInteger(read) || read < 1 || read > MAX_PAGES) throw new LibraryError('Escribe cuántas páginas has leído.');
+  const from = book.currentPage ?? 0;
+  if (total !== null && from + read > total) {
+    const left = total - from;
+    throw new LibraryError(
+      left > 0
+        ? `Solo te ${left === 1 ? 'queda 1 página' : `quedan ${left} páginas`}. Si tu edición tiene más, cambia el total.`
+        : 'Ya estás en la última página: ¡márcalo como terminado!',
+    );
+  }
+  return setProgress(lib, id, from + read, pages, now);
 }
 
 export interface Progress {
@@ -561,7 +659,12 @@ export function redraw(
 export function finish(lib: Library, id: string, outcome: Outcome, review: Partial<Review> = {}, now = new Date()): Library {
   const book = getBook(lib, id);
   if (book.status !== 'leyendo') throw new LibraryError('Solo se puede cerrar el libro que estás leyendo.');
-  return replace(lib, close(book, outcome, review, now));
+  const closed = close(book, outcome, review, now);
+  // Si ibas apuntando lo que leías, las páginas que faltaban se cuentan como leídas hoy.
+  // Si no, no: sería meter el libro entero en un solo día.
+  const tracked = lib.log.some((e) => e.bookId === id);
+  const rest = tracked ? (closed.currentPage ?? 0) - (book.currentPage ?? 0) : 0;
+  return { ...replace(lib, closed), log: logPages(lib.log, id, rest, dayKey(now)) };
 }
 
 /** Para libros que ya había leído antes: pasan de «por leer» a terminado sin sorteo. */
@@ -590,6 +693,94 @@ export function backToPending(lib: Library, id: string): Library {
     throw new LibraryError('Solo los libros terminados o abandonados pueden volver a «por leer».');
   }
   return replace(lib, { ...book, status: 'pendiente', startedAt: null, endedAt: null, currentPage: null });
+}
+
+// ---------- Diario de lectura y rachas ----------
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** El día en hora local, «2026-12-09». */
+export function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Un día de `dayKey`, a mediodía local (así sumar días no tropieza con los cambios de hora). */
+export function fromDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d, 12);
+}
+
+/** El día `n` días después (o antes, con `n` negativo). */
+export function shiftDay(key: string, n: number): string {
+  const d = fromDayKey(key);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const byDate = (a: ReadingDay, b: ReadingDay) => a.date.localeCompare(b.date);
+
+/** Suma (o resta, al corregir) páginas de un libro en un día. Un día nunca se queda en negativo. */
+function logPages(log: ReadingDay[], bookId: string, delta: number, date: string): ReadingDay[] {
+  if (!delta) return log;
+  const i = log.findIndex((e) => e.date === date && e.bookId === bookId);
+  if (i < 0) return delta > 0 ? [...log, { date, bookId, pages: Math.min(delta, MAX_PAGES) }].sort(byDate) : log;
+  const pages = Math.min(log[i].pages + delta, MAX_PAGES);
+  return pages > 0 ? log.map((e, j) => (j === i ? { ...e, pages } : e)) : log.filter((_, j) => j !== i);
+}
+
+/** Páginas leídas cada día (de todos los libros juntos). */
+export function pagesByDay(lib: Library): Map<string, number> {
+  const days = new Map<string, number>();
+  for (const e of lib.log) days.set(e.date, (days.get(e.date) ?? 0) + e.pages);
+  return days;
+}
+
+/** Páginas leídas de un libro en un día. */
+export function pagesOn(lib: Library, bookId: string, date: string): number {
+  return lib.log.find((e) => e.bookId === bookId && e.date === date)?.pages ?? 0;
+}
+
+export interface Streak {
+  /** Días seguidos leyendo hasta hoy. Si hoy aún no has leído, cuenta hasta ayer: la racha sigue viva. */
+  current: number;
+  /** La racha más larga que has tenido. */
+  best: number;
+  /** Si hoy ya has apuntado páginas. */
+  today: boolean;
+}
+
+export function streak(lib: Library, now = new Date()): Streak {
+  const today = dayKey(now);
+  const days = [...pagesByDay(lib).keys()].filter((d) => d <= today).sort();
+  let best = 0;
+  let run = 0;
+  let prev: string | null = null;
+  for (const d of days) {
+    run = prev && shiftDay(prev, 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  }
+  const alive = prev === today || prev === shiftDay(today, -1);
+  return { current: alive ? run : 0, best, today: prev === today };
+}
+
+function parseLog(data: unknown): ReadingDay[] {
+  if (!Array.isArray(data)) return [];
+  const merged = new Map<string, ReadingDay>();
+  for (const item of data) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const date = typeof r.date === 'string' && DAY_RE.test(r.date) && dayKey(fromDayKey(r.date)) === r.date ? r.date : null;
+    const bookId = typeof r.bookId === 'string' && r.bookId ? r.bookId : null;
+    const pages = cleanPages(r.pages);
+    if (!date || !bookId || !pages) continue;
+    const k = `${date} ${bookId}`;
+    const e = merged.get(k);
+    if (e) e.pages = Math.min(e.pages + pages, MAX_PAGES);
+    else merged.set(k, { date, bookId, pages });
+  }
+  return [...merged.values()].sort(byDate);
 }
 
 // ---------- Préstamos ----------
@@ -721,46 +912,105 @@ export function stats(lib: Library): Stats {
 
 const yearOf = (iso: string | null) => (iso ? new Date(iso).getFullYear() : null);
 
-export interface AuthorCount {
+export interface NameCount {
   name: string;
   books: number;
 }
 
+export type AuthorCount = NameCount;
+
 export interface YearStats {
   year: number;
-  /** Terminados ese año, del más reciente al más antiguo. */
+  /** Mes elegido (enero = 0) o `null` para el año entero. Todo lo de abajo es de ese periodo… */
+  month: number | null;
+  /** Terminados, del más reciente al más antiguo. */
   finished: Book[];
   abandoned: Book[];
-  /** Libros terminados en cada mes (enero = 0). */
+  /** …salvo esto, que siempre es del año entero: libros terminados en cada mes (enero = 0). */
   perMonth: number[];
+  /** Páginas apuntadas en el diario cada mes del año. */
+  pagesPerMonth: number[];
+  /** El género que más has terminado cada mes del año, si hay alguno. */
+  monthGenres: (string | null)[];
   /** Páginas de los terminados más las leídas de los abandonados. */
   pages: number;
   /** Terminados de los que no se sabe cuántas páginas tienen (no suman). */
   withoutPages: number;
+  /** Páginas apuntadas en el diario (lo que avanzaste de verdad en el periodo). */
+  pagesRead: number;
+  /** Días en los que apuntaste páginas. */
+  readingDays: number;
   average: number | null;
   /** Los autores de los que más has terminado (con al menos dos libros si hay de dónde elegir). */
   authors: AuthorCount[];
+  /** Géneros de los terminados, del más leído al menos. */
+  genres: NameCount[];
+  /** Terminados sin género (ni etiqueta que lo sea). */
+  withoutGenre: number;
   /** El mejor puntuado; si empatan, el último que terminaste. */
   best: Book | null;
   goal: number | null;
 }
 
-/** Estadísticas de un año: cuenta cada libro en el año en que se terminó o se dejó. */
-export function yearStats(lib: Library, year: number): YearStats {
+/**
+ * Cuenta libros por un nombre (autor, género) sin fijarse en tildes ni mayúsculas, del que más
+ * tiene al que menos; si empatan, el de más estrellas y luego en orden alfabético.
+ */
+function rank(books: Book[], nameOf: (b: Book) => string | null): NameCount[] {
+  const byKey = new Map<string, NameCount & { stars: number }>();
+  for (const b of books) {
+    const name = nameOf(b)?.trim();
+    const key = name ? fold(name) : '';
+    if (!name || !key) continue;
+    const a = byKey.get(key) ?? { name, books: 0, stars: 0 };
+    // Si lo escribiste de varias formas, se queda la que lleva mayúsculas («Le Guin» mejor que «le guin»).
+    if (a.name === a.name.toLowerCase() && name !== name.toLowerCase()) a.name = name;
+    a.books++;
+    a.stars += b.rating ?? 0;
+    byKey.set(key, a);
+  }
+  return [...byKey.values()]
+    .sort((a, b) => b.books - a.books || b.stars - a.stars || a.name.localeCompare(b.name, 'es'))
+    .map(({ name, books }) => ({ name, books }));
+}
+
+const monthOf = (iso: string) => new Date(iso).getMonth();
+
+/**
+ * Estadísticas de un año (o de un mes de ese año): cuenta cada libro en el mes en que se
+ * terminó o se dejó, y las páginas según el diario de lectura.
+ */
+export function yearStats(lib: Library, year: number, month: number | null = null): YearStats {
   const closedIn = (status: Status) =>
     lib.books.filter((b) => b.status === status && yearOf(b.endedAt) === year).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
-  const finished = closedIn('terminado');
-  const abandoned = closedIn('abandonado');
+  const inPeriod = (b: Book) => month === null || monthOf(b.endedAt!) === month;
+  const finishedYear = closedIn('terminado');
+  const finished = finishedYear.filter(inPeriod);
+  const abandoned = closedIn('abandonado').filter(inPeriod);
 
   const perMonth = Array<number>(12).fill(0);
-  const authors = new Map<string, AuthorCount & { stars: number }>();
+  for (const b of finishedYear) perMonth[monthOf(b.endedAt!)]++;
+  const monthGenres = perMonth.map((_, m) => rank(finishedYear.filter((b) => monthOf(b.endedAt!) === m), genreOf)[0]?.name ?? null);
+
+  const pagesPerMonth = Array<number>(12).fill(0);
+  const days = new Set<string>();
+  let pagesRead = 0;
+  const prefix = `${year}-`;
+  for (const e of lib.log) {
+    if (!e.date.startsWith(prefix)) continue;
+    const m = Number(e.date.slice(5, 7)) - 1;
+    pagesPerMonth[m] += e.pages;
+    if (month !== null && m !== month) continue;
+    pagesRead += e.pages;
+    days.add(e.date);
+  }
+
   let pages = 0;
   let withoutPages = 0;
   let sum = 0;
   let rated = 0;
   let best: Book | null = null;
   for (const b of finished) {
-    perMonth[new Date(b.endedAt!).getMonth()]++;
     if (b.pages) pages += b.pages;
     else withoutPages++;
     if (b.rating) {
@@ -768,29 +1018,28 @@ export function yearStats(lib: Library, year: number): YearStats {
       rated++;
       if (!best || b.rating > (best.rating ?? 0)) best = b;
     }
-    const key = fold(b.author);
-    if (key) {
-      const a = authors.get(key) ?? { name: b.author, books: 0, stars: 0 };
-      // Si lo escribiste de varias formas, se queda la que lleva mayúsculas («Le Guin» mejor que «le guin»).
-      if (a.name === a.name.toLowerCase() && b.author !== b.author.toLowerCase()) a.name = b.author;
-      a.books++;
-      a.stars += b.rating ?? 0;
-      authors.set(key, a);
-    }
   }
   for (const b of abandoned) pages += b.currentPage ?? 0;
 
-  const ranked = [...authors.values()].sort((a, b) => b.books - a.books || b.stars - a.stars || a.name.localeCompare(b.name, 'es'));
+  const ranked = rank(finished, (b) => b.author);
   const repeated = ranked.filter((a) => a.books > 1);
+  const genres = rank(finished, genreOf);
   return {
     year,
+    month,
     finished,
     abandoned,
     perMonth,
+    pagesPerMonth,
+    monthGenres,
     pages,
     withoutPages,
+    pagesRead,
+    readingDays: days.size,
     average: rated ? Math.round((sum / rated) * 10) / 10 : null,
-    authors: (repeated.length ? repeated : ranked).slice(0, 3).map(({ name, books }) => ({ name, books })),
+    authors: (repeated.length ? repeated : ranked).slice(0, 3),
+    genres,
+    withoutGenre: finished.length - genres.reduce((n, g) => n + g.books, 0),
     best,
     goal: lib.goals[year] ?? null,
   };
@@ -804,6 +1053,7 @@ export function readingYears(lib: Library, now = new Date()): number[] {
     if (y) years.add(y);
   }
   for (const y of Object.keys(lib.goals)) years.add(Number(y));
+  for (const e of lib.log) years.add(Number(e.date.slice(0, 4)));
   return [...years].sort((a, b) => b - a);
 }
 
@@ -835,7 +1085,7 @@ export function visibleBooks(lib: Library, filter: Filter, query: string, sort: 
     (b) =>
       passes(b, filter) &&
       (!tag || hasTag(b, tag)) &&
-      (!q || fold(`${b.title} ${b.author} ${b.series?.name ?? ''} ${b.tags.join(' ')}`).includes(q)),
+      (!q || fold(`${b.title} ${b.author} ${b.series?.name ?? ''} ${b.genre ?? ''} ${b.tags.join(' ')}`).includes(q)),
   );
   const byText = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' });
   switch (sort) {
@@ -959,6 +1209,7 @@ export function parseLibrary(data: unknown): Library {
   const books: Book[] = [];
   const tagSpelling: string[] = [];
   const seriesSpelling: string[] = [];
+  const genreSpelling: string[] = [];
   for (const item of raw.books) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
@@ -989,10 +1240,12 @@ export function parseLibrary(data: unknown): Library {
       tags: cleanTags(r.tags, tagSpelling),
       loan: status === 'leyendo' ? null : cleanLoan(r.loan),
       series: cleanSeries(r.series, seriesSpelling),
+      genre: cleanGenre(r.genre, genreSpelling),
     });
     const added = books.at(-1)!;
     tagSpelling.push(...added.tags);
     if (added.series) seriesSpelling.push(added.series.name);
+    if (added.genre) genreSpelling.push(added.genre);
   }
 
   // Nunca más de un libro en lectura: se queda el que empezó más tarde.
@@ -1004,7 +1257,15 @@ export function parseLibrary(data: unknown): Library {
       b.startedAt = null;
     }
   }
-  return { version: 1, owner, trato: cleanTrato(raw.trato), books, goals: cleanGoals(raw.goals), wishes: parseWishes(raw.wishes, seen) };
+  return {
+    version: 1,
+    owner,
+    trato: cleanTrato(raw.trato),
+    books,
+    goals: cleanGoals(raw.goals),
+    wishes: parseWishes(raw.wishes, seen),
+    log: parseLog(raw.log),
+  };
 }
 
 function parseWishes(data: unknown, seen: Set<string>): Wish[] {

@@ -1,7 +1,8 @@
+import type { Streak } from '../engine/library';
 import type { Book } from '../types';
 import { Cover } from './Cover';
 import { plural, readingFor } from './format';
-import { ReadingProgress } from './ReadingProgress';
+import { ReadingProgress, type ProgressInput } from './ReadingProgress';
 
 interface Props {
   current: Book | undefined;
@@ -15,10 +16,15 @@ interface Props {
   /** Libros que se pueden empezar a mano (incluye tomos de sagas que el sorteo se salta). */
   startable: number;
   onAdd: () => void;
-  onProgress: (page: number, pages?: number | null) => boolean;
+  onProgress: (input: ProgressInput) => boolean;
+  /** Páginas del libro actual apuntadas hoy. */
+  readToday: number;
+  streak: Streak;
+  /** Abre las estadísticas, donde está el calendario de la racha. */
+  onStreak: () => void;
 }
 
-export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onPick, startable, onAdd, onProgress }: Props) {
+export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onPick, startable, onAdd, onProgress, readToday, streak, onStreak }: Props) {
   if (current) {
     return (
       <section className="hero hero--reading" aria-label="Lectura actual">
@@ -30,7 +36,8 @@ export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, o
           <h2>{current.title}</h2>
           {current.author && <p className="hero-author">{current.author}</p>}
           <p className="muted">{readingFor(current.startedAt)}</p>
-          <ReadingProgress key={current.id} book={current} onSave={onProgress} />
+          <ReadingProgress key={current.id} book={current} today={readToday} onSave={onProgress} />
+          <StreakBadge streak={streak} onClick={onStreak} />
           <div className="hero-actions">
             <button type="button" className="btn btn--primary" onClick={onFinish}>
               ¡Lo he terminado!
@@ -86,5 +93,19 @@ export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, o
         )}
       </div>
     </section>
+  );
+}
+
+/** La racha, en pequeño, bajo el progreso. Lleva al calendario. */
+function StreakBadge({ streak, onClick }: { streak: Streak; onClick: () => void }) {
+  if (!streak.current && !streak.best) return null;
+  let text: string;
+  if (!streak.current) text = 'Apunta lo que leas hoy para empezar una racha';
+  else if (streak.today) text = `${plural(streak.current, 'día', 'días')} seguidos leyendo`;
+  else text = `Racha de ${plural(streak.current, 'día', 'días')}: apunta lo de hoy para no perderla`;
+  return (
+    <button type="button" className={`streak-badge${streak.current ? '' : ' is-off'}${streak.current && !streak.today ? ' is-pending' : ''}`} onClick={onClick}>
+      <span aria-hidden="true">🔥</span> {text}
+    </button>
   );
 }

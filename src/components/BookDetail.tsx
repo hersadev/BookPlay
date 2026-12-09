@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { daysSince, type BookPatch } from '../engine/library';
 import type { Book, Outcome } from '../types';
 import { formatIsbn } from '../engine/isbn';
@@ -10,8 +10,9 @@ import { formatDate, formatTomo, fromDateInput, lentFor, LONG_LOAN_DAYS, reading
 import { Modal } from './Modal';
 import { Quotes } from './Quotes';
 import { readSeries, sameSeriesDraft, SeriesFields, seriesDraftOf } from './SeriesFields';
-import { ReadingProgress } from './ReadingProgress';
+import { ReadingProgress, type ProgressInput } from './ReadingProgress';
 import { Stars } from './Stars';
+import { GenreField } from './GenreField';
 import { TagInput } from './TagInput';
 
 interface Props {
@@ -25,7 +26,9 @@ interface Props {
   /** Título del libro que se está leyendo ahora, si es otro: mientras tanto no se puede empezar este. */
   readingOther?: string;
   onBackToPending: () => void;
-  onProgress: (page: number, pages?: number | null) => boolean;
+  onProgress: (input: ProgressInput) => boolean;
+  /** Páginas de este libro apuntadas hoy. */
+  readToday: number;
   onAddQuote: (text: string) => boolean;
   onRemoveQuote: (index: number) => boolean;
   onLend: (to: string, since: Date) => void;
@@ -34,6 +37,8 @@ interface Props {
   tagSuggestions: string[];
   /** Sagas que ya hay en la estantería. */
   seriesSuggestions: string[];
+  /** Géneros de la estantería y los sugeridos. */
+  genreSuggestions: string[];
   /** Tomo anterior de la saga que aún no has leído: hasta entonces este no se sortea. */
   waitingFor?: Book;
   /** Gente a la que ya se le han prestado libros, para no escribir el nombre otra vez. */
@@ -53,12 +58,14 @@ export function BookDetail({
   readingOther,
   onBackToPending,
   onProgress,
+  readToday,
   onAddQuote,
   onRemoveQuote,
   onLend,
   onReturn,
   tagSuggestions,
   seriesSuggestions,
+  genreSuggestions,
   waitingFor,
   borrowers,
   onClose,
@@ -70,10 +77,14 @@ export function BookDetail({
   const [notes, setNotes] = useState(book.notes);
   const [facts, setFacts] = useState(() => factsOf(book));
   const [tags, setTags] = useState(book.tags);
+  const [genre, setGenre] = useState(book.genre ?? '');
   const [seriesDraft, setSeriesDraft] = useState(() => seriesDraftOf(book.series));
   const [nonce, setNonce] = useState(0);
   const picker = useRef<CoverPickerHandle>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // El total de páginas también se cambia desde el progreso: el campo de abajo lo sigue.
+  useEffect(() => setFacts((f) => ({ ...f, pages: book.pages ? String(book.pages) : '' })), [book.pages]);
 
   const closed = book.status === 'terminado' || book.status === 'abandonado';
   const { pages, year, synopsis, pagesOk, yearOk } = readFacts(facts);
@@ -88,6 +99,7 @@ export function BookDetail({
     year !== book.year ||
     synopsis.trim() !== book.synopsis ||
     !sameTags(tags, book.tags) ||
+    genre.trim() !== (book.genre ?? '') ||
     !sameSeriesDraft(series, book.series);
 
   return (
@@ -118,7 +130,7 @@ export function BookDetail({
           {book.status === 'leyendo' && (
             <>
               <p className="muted">{readingFor(book.startedAt)}</p>
-              <ReadingProgress book={book} onSave={onProgress} />
+              <ReadingProgress book={book} today={readToday} onSave={onProgress} />
             </>
           )}
           {book.status === 'abandonado' && book.currentPage !== null && <p className="muted">Lo dejaste en la página {book.currentPage.toLocaleString('es-ES')}.</p>}
@@ -140,6 +152,7 @@ export function BookDetail({
           <FillButton query={{ title, author, isbn: book.isbn }} facts={facts} cover={cover} onFill={(f, c) => (setFacts(f), c !== undefined && setCover(c))} />
 
           <SeriesFields value={seriesDraft} onChange={setSeriesDraft} suggestions={seriesSuggestions} />
+          <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions} />
           <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
 
           {book.status !== 'leyendo' && <LoanBox book={book} borrowers={borrowers} onLend={onLend} onReturn={onReturn} />}
@@ -215,7 +228,7 @@ export function BookDetail({
           type="button"
           className="btn btn--primary"
           disabled={!dirty || !title.trim() || !pagesOk || !yearOk || !seriesOk}
-          onClick={() => onSave({ title, author, cover, rating, notes, pages, year, synopsis, tags, series })}
+          onClick={() => onSave({ title, author, cover, rating, notes, pages, year, synopsis, tags, series, genre })}
         >
           Guardar cambios
         </button>

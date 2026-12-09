@@ -46,14 +46,22 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   y la vista de lomos, y se recuerda en cada dispositivo.
 - **Un libro cada vez.** El libro que sale pasa a «leyendo» y no se puede sortear otro hasta
   marcarlo como **terminado** o **abandonado**.
-- **Por qué página vas.** En la tarjeta de «Ahora estás leyendo» apuntas la página y ves una barra
-  de progreso con el porcentaje. Si el libro no tenía el número de páginas, se lo dices ahí mismo.
+- **Progreso por páginas.** En la tarjeta de «Ahora estás leyendo» (o en la ficha) apuntas las
+  páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
+  progreso con el porcentaje. El total de páginas se cambia ahí mismo, por si tu edición no tiene las
+  mismas que la de internet. Lo que lees cada día queda en un diario que viaja en las copias.
+- **Racha de lectura.** Días seguidos apuntando páginas, con tu mejor racha y un calendario de cada
+  mes en el que los días se colorean según cuánto leíste; al tocar un día ves qué libros fueron. Si
+  hoy aún no has leído, la tarjeta de lectura te avisa para no perder la racha.
+- **Géneros.** Cada libro puede llevar un género (de una lista o el que escribas). Los que no lo
+  tienen cuentan con su etiqueta si es un género («Fantasía»).
 - **Puntuación y notas** (opcionales) al cerrar un libro, terminado o abandonado. Se pueden editar después.
 - **Fiesta al terminarlo.** Confeti con los colores del tema y una tarjeta con el libro, sus
   estrellas y una frase según la nota. Cuantas más estrellas, más confeti (con 4 y 5, además, llueve).
 - **Citas favoritas.** Cada libro guarda una lista de frases subrayadas, aparte de las notas.
-- **Estadísticas y reto anual.** Libros leídos por mes, páginas, autores favoritos, nota media y
-  abandonados de cada año, y un reto tipo «24 libros en 2027» con su anillo de progreso y si vas
+- **Estadísticas y reto anual.** Libros y páginas leídos por mes, días de lectura, lo que más lees
+  (géneros), tu género de cada mes, autores favoritos, nota media y abandonados de cada año o de un
+  mes concreto (tocando su barra), y un reto tipo «24 libros en 2027» con su anillo de progreso y si vas
   por delante o por detrás del ritmo.
 - **Resumen del año.** Una tarjeta de 1080 × 1920 (historia de Instagram) con tus lecturas del año,
   tu mejor puntuado y cuántos abandonaste, para compartir desde el móvil o descargar.

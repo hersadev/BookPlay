@@ -16,6 +16,7 @@
  *   - sorteo por largo, papeletas para los olvidados y orden de las sagas
  *   - el trato (femenino, masculino o neutro) con el que habla la app
  *   - la estantería repartida en bibliotecas por saga o por autor
+ *   - páginas leídas cada día, rachas de lectura, géneros y estadísticas por mes
  * Uso: npm run verify
  */
 import {
@@ -68,6 +69,15 @@ import {
   startable,
   groupBooks,
   LOOSE_GROUP,
+  advance,
+  cleanGenre,
+  dayKey,
+  genreOf,
+  genreSuggestions,
+  pagesByDay,
+  pagesOn,
+  shiftDay,
+  streak,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
@@ -769,6 +779,107 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(m)))) === JSON.stringify(m), 'el trato sobrevive a exportar e importar');
   const hola = { femenino: 'lectora', masculino: 'lector', neutro: 'amante de los libros' };
   ok(segun('femenino', hola) === 'lectora' && segun('masculino', hola) === 'lector' && segun(null, hola) === 'amante de los libros', 'segun elige la forma y, sin trato, la neutra');
+}
+
+// --- Diario de lectura, rachas, géneros y estadísticas por mes ---
+{
+  const at = (iso: string) => new Date(iso);
+  ok(dayKey(at('2027-03-05T23:30:00')) === '2027-03-05', 'el día va en hora local');
+  ok(shiftDay('2027-03-01', -1) === '2027-02-28' && shiftDay('2028-02-28', 1) === '2028-02-29', 'sumar y restar días cruza meses y bisiestos');
+  ok(shiftDay('2027-03-28', 1) === '2027-03-29' && shiftDay('2027-10-31', 1) === '2027-11-01', 'los cambios de hora no se saltan días');
+
+  let r = emptyLibrary('Ana');
+  r = addBook(r, { title: 'Dune', author: 'Herbert', pages: 600, genre: 'ciencia ficcion' }).library;
+  const dune = r.books[0];
+  ok(dune.genre === 'Ciencia ficción', 'el género se escribe como en la lista de sugeridos');
+  r = start(r, dune.id, at('2027-03-01T09:00:00')).library;
+
+  // Páginas leídas: se suman desde donde ibas.
+  r = advance(r, dune.id, 30, undefined, at('2027-03-01T22:00:00'));
+  r = advance(r, dune.id, 20, undefined, at('2027-03-01T23:00:00'));
+  ok(r.books[0].currentPage === 50, 'las páginas leídas mueven la página actual');
+  ok(pagesOn(r, dune.id, '2027-03-01') === 50 && r.log.length === 1, 'dos apuntes el mismo día se juntan');
+  throws(() => advance(r, dune.id, 0), 'hay que leer al menos una página');
+  throws(() => advance(r, dune.id, 2.5), 'las páginas leídas son un número entero');
+  throws(() => advance(r, dune.id, 551), 'no se leen más páginas de las que quedan');
+
+  // Mi edición tiene más páginas que la de internet.
+  r = advance(r, dune.id, 600, 700, at('2027-03-02T21:00:00'));
+  ok(r.books[0].pages === 700 && r.books[0].currentPage === 650, 'se puede cambiar el total a la vez que se apunta');
+  ok(pagesOn(r, dune.id, '2027-03-02') === 600, 'lo leído se apunta en su día');
+  throws(() => setProgress(r, dune.id, 10, 0), 'el total nuevo tiene que ser válido');
+  throws(() => advance(r, dune.id, 5, 600), 'el total no puede quedar por debajo de lo que llevas');
+
+  // Corregir hacia atrás descuenta del día, sin dejarlo en negativo.
+  r = setProgress(r, dune.id, 640, undefined, at('2027-03-02T22:00:00'));
+  ok(pagesOn(r, dune.id, '2027-03-02') === 590, 'si la página baja, se descuenta de ese día');
+  r = setProgress(r, dune.id, 0, undefined, at('2027-03-03T10:00:00'));
+  ok(pagesOn(r, dune.id, '2027-03-03') === 0 && r.log.every((e) => e.pages > 0), 'un día nunca queda en negativo');
+  r = setProgress(r, dune.id, 640, undefined, at('2027-03-03T11:00:00'));
+  ok(pagesOn(r, dune.id, '2027-03-03') === 640, 'volver a avanzar se apunta de nuevo');
+
+  // Apuntar «ayer» deja el diario en orden.
+  r = advance(r, dune.id, 5, undefined, at('2027-02-27T20:00:00'));
+  ok(r.log.map((e) => e.date).join() === '2027-02-27,2027-03-01,2027-03-02,2027-03-03', 'el diario va en orden de fecha');
+
+  // Rachas.
+  const s1 = streak(r, at('2027-03-03T12:00:00'));
+  ok(s1.current === 3 && s1.best === 3 && s1.today, 'tres días seguidos (el 27 de febrero queda suelto)');
+  const s2 = streak(r, at('2027-03-04T08:00:00'));
+  ok(s2.current === 3 && !s2.today, 'si hoy aún no has leído, la racha sigue viva');
+  const s3 = streak(r, at('2027-03-05T08:00:00'));
+  ok(s3.current === 0 && s3.best === 3, 'un día sin leer rompe la racha, pero queda la mejor');
+  ok(streak(emptyLibrary('A')).current === 0 && streak(emptyLibrary('A')).best === 0, 'sin diario no hay racha');
+  ok(pagesByDay(r).get('2027-03-02') === 590, 'páginas de cada día');
+
+  // Al terminar, lo que faltaba se cuenta hoy si ibas apuntando.
+  r = finish(r, dune.id, 'terminado', { rating: 5 }, at('2027-03-04T21:00:00'));
+  ok(pagesOn(r, dune.id, '2027-03-04') === 700 - 645, 'al terminar, las páginas que faltaban cuentan ese día');
+  let q = addBook(r, { title: 'Sin apuntar', pages: 300 }).library;
+  const sinApuntar = q.books[0];
+  q = finish(start(q, sinApuntar.id, at('2027-03-05T09:00:00')).library, sinApuntar.id, 'terminado', {}, at('2027-03-06T09:00:00'));
+  ok(!q.log.some((e) => e.bookId === sinApuntar.id), 'si no ibas apuntando, terminarlo no mete el libro entero en un día');
+
+  // Géneros.
+  ok(cleanGenre('   ') === null && cleanGenre('Space opera') === 'Space opera', 'géneros vacíos fuera; se puede poner uno nuevo');
+  q = addBook(q, { title: 'Etiquetado', tags: ['Regalos', 'fantasía'] }).library;
+  ok(genreOf(q.books[0]) === 'fantasía', 'sin género, vale una etiqueta que sea un género');
+  ok(genreOf(addBook(q, { title: 'Nada', tags: ['Regalos'] }).book) === null, 'una etiqueta cualquiera no es un género');
+  q = updateBook(q, q.books[0].id, { genre: 'CIENCIA FICCIÓN' });
+  ok(q.books[0].genre === 'Ciencia ficción', 'al editar, el género toma la grafía de la estantería');
+  ok(genreSuggestions(q).filter((g) => g === 'Ciencia ficción').length === 1, 'las sugerencias no repiten géneros');
+  ok(visibleBooks(q, 'todos', 'ciencia', 'recientes').length === 2, 'se busca también por género');
+
+  // Estadísticas de un mes.
+  const m = yearStats(q, 2027, 2);
+  ok(m.month === 2 && m.finished.length === 2, 'terminados del mes');
+  ok(m.pagesRead === 50 + 590 + 640 + 55 && m.readingDays === 4, 'páginas y días de lectura del mes, según el diario');
+  ok(m.genres[0]?.name === 'Ciencia ficción' && m.withoutGenre === 1, 'géneros del mes y los que no tienen');
+  ok(yearStats(q, 2027, 1).pagesRead === 5 && yearStats(q, 2027, 1).finished.length === 0, 'cada mes va aparte');
+  const y = yearStats(q, 2027);
+  ok(y.pagesPerMonth[1] === 5 && y.pagesPerMonth[2] === m.pagesRead, 'páginas de cada mes del año');
+  ok(y.monthGenres[2] === 'Ciencia ficción' && y.monthGenres[0] === null, 'el género de cada mes');
+
+  // El diario viaja en las copias y se repara si viene roto.
+  ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(q)))) === JSON.stringify(q), 'exportar e importar con diario y géneros');
+  const broken = parseLibrary({
+    owner: 'Ana',
+    books: [{ title: 'X', genre: 7 }],
+    log: [
+      { date: '2027-01-02', bookId: 'a', pages: 10 },
+      { date: '2027-01-02', bookId: 'a', pages: 5 },
+      { date: '2027-02-30', bookId: 'a', pages: 5 },
+      { date: 'ayer', bookId: 'a', pages: 5 },
+      { date: '2027-01-01', bookId: '', pages: 5 },
+      { date: '2027-01-01', bookId: 'a', pages: -3 },
+      { date: '2027-01-01', bookId: 'b', pages: 3 },
+      null,
+    ],
+  });
+  ok(broken.books[0].genre === null, 'un género raro se descarta');
+  ok(JSON.stringify(broken.log) === JSON.stringify([{ date: '2027-01-01', bookId: 'b', pages: 3 }, { date: '2027-01-02', bookId: 'a', pages: 15 }]), 'el diario se limpia, se junta y se ordena');
+  ok(parseLibrary({ owner: 'Ana', books: [] }).log.length === 0, 'las copias antiguas, sin diario, se cargan');
+  ok(readingYears(parseLibrary({ owner: 'A', books: [], log: [{ date: '2025-05-05', bookId: 'x', pages: 3 }] }), at('2027-01-01T12:00:00')).includes(2025), 'los años con diario salen en las estadísticas');
 }
 
 if (failures) {

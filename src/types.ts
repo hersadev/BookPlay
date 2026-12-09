@@ -36,6 +36,8 @@ export interface Book {
   loan: Loan | null;
   /** Saga a la que pertenece, si es parte de una. */
   series: Series | null;
+  /** Género («Fantasía», «Novela negra»…), con la grafía de la primera vez que se usó. */
+  genre: string | null;
 }
 
 export interface Series {
@@ -78,6 +80,16 @@ export interface Library {
   /** Reto de lectura: libros que quieres leer cada año (clave: el año, «2027»). */
   goals: Record<string, number>;
   wishes: Wish[];
+  /** Diario de lectura: lo que se avanzó cada día, de lo más antiguo a lo más reciente. */
+  log: ReadingDay[];
+}
+
+/** Páginas leídas de un libro en un día. Con esto se cuentan las rachas y las páginas de cada mes. */
+export interface ReadingDay {
+  /** Día en hora local, «2026-12-09». */
+  date: string;
+  bookId: string;
+  pages: number;
 }
 
 export interface Review {

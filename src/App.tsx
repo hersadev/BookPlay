@@ -7,6 +7,7 @@ import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
 import { plural } from './components/format';
 import { NowReading } from './components/NowReading';
+import type { ProgressInput } from './components/ReadingProgress';
 import { PickModal } from './components/PickModal';
 import { ReviewModal } from './components/ReviewModal';
 import { BookShelf, Shelf } from './components/Shelf';
@@ -19,6 +20,11 @@ import {
   addBook,
   addQuote,
   addWish,
+  advance,
+  dayKey,
+  genreSuggestions,
+  pagesOn,
+  streak,
   allSeries,
   allTags,
   backToPending,
@@ -123,11 +129,13 @@ export function App() {
   }
 
   /** Aplica un cambio a la biblioteca; si rompe una regla, lo cuenta en un aviso. */
-  function apply(fn: (lib: Library) => Library, ok?: string): boolean {
+  /** `ok` puede ser una función: se llama después del cambio, para avisos que dependen de él. */
+  function apply(fn: (lib: Library) => Library, ok?: string | (() => string | undefined)): boolean {
     if (!library) return false;
     try {
       setLibrary(fn(library));
-      if (ok) notify(ok);
+      const msg = typeof ok === 'function' ? ok() : ok;
+      if (msg) notify(msg);
       return true;
     } catch (e) {
       notify(e instanceof LibraryError ? e.message : 'Algo ha fallado. Inténtalo otra vez.');
@@ -212,7 +220,24 @@ export function App() {
   const thisYear = new Date().getFullYear();
   const goal = library.goals[thisYear];
   const readThisYear = goal ? library.books.filter((b) => b.status === 'terminado' && b.endedAt && new Date(b.endedAt).getFullYear() === thisYear).length : 0;
-  const progressOf = (id: string) => (page: number, pages?: number | null) => apply((l) => setProgress(l, id, page, pages));
+  const today = dayKey(new Date());
+  const reading = streak(library);
+  const progressOf =
+    (id: string) =>
+    ({ mode, value, pages, day }: ProgressInput) => {
+      const when = new Date();
+      if (day === 'ayer') when.setDate(when.getDate() - 1);
+      let cheer: string | undefined;
+      return apply(
+        (l) => {
+          const next = mode === 'avance' ? advance(l, id, value, pages, when) : setProgress(l, id, value, pages, when);
+          const after = streak(next);
+          if (after.current > streak(l).current && after.current > 1) cheer = `🔥 ¡${after.current} días seguidos leyendo!`;
+          return next;
+        },
+        () => cheer,
+      );
+    };
   const borrowers = [...new Set(library.books.flatMap((b) => (b.loan ? [b.loan.to] : [])))].sort((a, b) => a.localeCompare(b, 'es'));
   const lentPending = library.books.filter((b) => b.status === 'pendiente' && b.loan).length;
   const filters = FILTERS.filter((f) => f.id !== 'prestados' || s.lent > 0 || filter === 'prestados');
@@ -373,7 +398,10 @@ export function App() {
             onPick={() => setDialog({ kind: 'pick' })}
             startable={pickable.length}
             onAdd={() => setDialog({ kind: 'add' })}
-            onProgress={(page, pages) => (current ? progressOf(current.id)(page, pages) : false)}
+            onProgress={(input) => (current ? progressOf(current.id)(input) : false)}
+            readToday={current ? pagesOn(library, current.id, today) : 0}
+            streak={reading}
+            onStreak={() => setDialog({ kind: 'stats' })}
           />
 
           <ul className="stats" aria-label="Resumen">
@@ -565,12 +593,14 @@ export function App() {
           readingOther={current && current.id !== detail.id ? current.title : undefined}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
           onProgress={progressOf(detail.id)}
+          readToday={pagesOn(library, detail.id, today)}
           onAddQuote={(text) => apply((l) => addQuote(l, detail.id, text))}
           onRemoveQuote={(i) => apply((l) => removeQuote(l, detail.id, i))}
           onLend={(to, since) => apply((l) => lend(l, detail.id, to, since), `Apuntado: «${detail.title}» está prestado 🤝`)}
           onReturn={() => apply((l) => giveBack(l, detail.id), `«${detail.title}» ha vuelto a casa 🏠`)}
           tagSuggestions={tags.map((t) => t.tag)}
           seriesSuggestions={allSeries(library, detail.id)}
+          genreSuggestions={genreSuggestions(library, detail.id)}
           waitingFor={waitingFor(library, detail)}
           borrowers={borrowers}
         />
