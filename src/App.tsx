@@ -7,6 +7,7 @@ import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
 import { plural } from './components/format';
 import { NowReading } from './components/NowReading';
+import { PickModal } from './components/PickModal';
 import { ReviewModal } from './components/ReviewModal';
 import { BookShelf, Shelf } from './components/Shelf';
 import { StatsModal } from './components/StatsModal';
@@ -38,6 +39,8 @@ import {
   rename,
   setGoal,
   setProgress,
+  start,
+  startable,
   stats,
   updateBook,
   updateWish,
@@ -56,6 +59,7 @@ import type { Book, Library, Outcome } from './types';
 type Dialog =
   | { kind: 'add'; scan?: boolean; n?: number; wish?: boolean }
   | { kind: 'draw' }
+  | { kind: 'pick' }
   | { kind: 'detail'; id: string }
   | { kind: 'wish'; id: string }
   | { kind: 'review'; id: string; outcome: Outcome; mode: 'finish' | 'markRead' }
@@ -122,6 +126,33 @@ export function App() {
     }
   }
 
+  // Botón «atrás» del móvil: fuera de la pantalla principal (una ficha, un diálogo, los
+  // deseos…) hay una entrada de más en el historial, así que «atrás» vuelve a la estantería
+  // en lugar de cerrar la app. Al volver con los botones de la app, esa entrada se quita.
+  const away = dialog !== null || view !== 'estanteria' || menu || party !== null;
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (away && !pushed.current) {
+      history.pushState({ bookplay: 'fuera' }, '');
+      pushed.current = true;
+    } else if (!away && pushed.current) {
+      pushed.current = false;
+      history.back();
+    }
+  }, [away]);
+  useEffect(() => {
+    const onBack = () => {
+      if (!pushed.current) return;
+      pushed.current = false;
+      setDialog(null);
+      setView('estanteria');
+      setMenu(false);
+      setParty(null);
+    };
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, []);
+
   const closeBanner = () => {
     setBannerClosed(true);
     try {
@@ -156,6 +187,7 @@ export function App() {
 
   const current = currentBook(library);
   const candidates = drawCandidates(library);
+  const pickable = startable(library);
   const s = stats(library);
   const tags = allTags(library);
   // Si la etiqueta elegida se queda sin libros, se deja de filtrar por ella.
@@ -186,6 +218,10 @@ export function App() {
   );
 
   const openReview = (book: Book, outcome: Outcome) => setDialog({ kind: 'review', id: book.id, outcome, mode: 'finish' });
+
+  /** Empieza a leer un libro elegido a mano (sin sorteo). */
+  const startReading = (book: Book) =>
+    apply((l) => start(l, book.id).library, `¡A leer! Empiezas «${book.title}» 📖`) && setDialog(null);
 
   const onImport = async (file: File | undefined) => {
     if (!file) return;
@@ -320,6 +356,8 @@ export function App() {
             onAbandon={() => current && openReview(current, 'abandonado')}
             onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
             onDraw={() => setDialog({ kind: 'draw' })}
+            onPick={() => setDialog({ kind: 'pick' })}
+            startable={pickable.length}
             onAdd={() => setDialog({ kind: 'add' })}
             onProgress={(page, pages) => (current ? progressOf(current.id)(page, pages) : false)}
           />
@@ -477,6 +515,10 @@ export function App() {
         />
       )}
 
+      {dialog?.kind === 'pick' && (
+        <PickModal books={pickable} waitingFor={(b) => waitingFor(library, b)} onPick={startReading} onClose={() => setDialog(null)} />
+      )}
+
       {detail && (
         <BookDetail
           key={detail.id}
@@ -486,6 +528,8 @@ export function App() {
           onRemove={() => apply((l) => removeBook(l, detail.id), `«${detail.title}» ha salido de tu estantería`) && setDialog(null)}
           onFinish={(outcome) => openReview(detail, outcome)}
           onMarkRead={() => setDialog({ kind: 'review', id: detail.id, outcome: 'terminado', mode: 'markRead' })}
+          onStart={() => startReading(detail)}
+          readingOther={current && current.id !== detail.id ? current.title : undefined}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
           onProgress={progressOf(detail.id)}
           onAddQuote={(text) => apply((l) => addQuote(l, detail.id, text))}

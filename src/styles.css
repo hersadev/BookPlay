@@ -1936,6 +1936,11 @@ p {
   margin-top: 1.2rem;
 }
 
+.detail-status > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .detail-status:empty {
   display: none;
 }
@@ -2088,6 +2093,33 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Elegir libro a mano: la misma lista que el sorteo, pero cada libro se empieza al tocarlo. */
+.search--full {
+  width: 100%;
+  max-width: none;
+  flex: none;
+  margin-bottom: 0.7rem;
+}
+
+.pick-list {
+  max-height: 56vh;
+}
+
+.pick-list .draw-item:hover,
+.pick-list .draw-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.draw-text .pick-note {
+  white-space: normal;
+  color: var(--ink-soft);
+}
+
+.pick-go {
+  flex: none;
+  font-size: 1.2rem;
 }
 
 .draw-check {

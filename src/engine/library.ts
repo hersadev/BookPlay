@@ -515,6 +515,28 @@ export function draw(
   return { library: replace(lib, book), book };
 }
 
+/**
+ * Sin sorteo: empieza a leer el libro que elijas tú. Las mismas reglas que al sortear
+ * (uno cada vez, y tiene que estar por leer y en casa), pero sin el orden de las sagas:
+ * si lo eliges a mano, sabrás por qué.
+ */
+export function start(lib: Library, id: string, now = new Date()): { library: Library; book: Book } {
+  const book = getBook(lib, id);
+  const reading = currentBook(lib);
+  if (reading && reading.id !== id) {
+    throw new LibraryError(`Ya estás leyendo «${reading.title}». Márcalo como terminado o abandonado antes de empezar otro.`);
+  }
+  if (book.status !== 'pendiente') throw new LibraryError('Solo se puede empezar un libro que esté por leer.');
+  if (book.loan) throw new LibraryError(`«${book.title}» está prestado a ${book.loan.to}. Apunta que ha vuelto antes de empezarlo.`);
+  const next: Book = { ...book, status: 'leyendo', startedAt: now.toISOString(), endedAt: null };
+  return { library: replace(lib, next), book: next };
+}
+
+/** Libros que se pueden empezar a mano: por leer y en casa, también los tomos que esperan a otro. */
+export function startable(lib: Library): Book[] {
+  return lib.books.filter((b) => b.status === 'pendiente' && !b.loan);
+}
+
 /** Veces que se puede girar la ruleta en un sorteo: con la última, el libro se queda sí o sí. */
 export const DRAW_CHANCES = 3;
 

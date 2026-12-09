@@ -63,6 +63,8 @@ import {
   waitingFor,
   waitingInSeries,
   withLength,
+  start,
+  startable,
 } from '../src/engine/library';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
@@ -150,6 +152,22 @@ ok(draw(lib, [], () => 0.999999999).book.id === drawCandidates(lib).at(-1)!.id, 
   const solo = draw(lib, ids.slice(1));
   throws(() => redraw(solo.library, ids.slice(1)), 'sin más libros no hay otra oportunidad');
   ok(currentBook(solo.library)?.id === solo.book.id, 'y el sorteado se queda');
+}
+
+// --- Empezar uno a mano ---
+{
+  const pick = drawCandidates(lib)[2];
+  const s1 = start(lib, pick.id, new Date('2026-12-01T10:00:00Z'));
+  ok(currentBook(s1.library)?.id === pick.id && s1.book.startedAt === '2026-12-01T10:00:00.000Z', 'elegido a mano pasa a leyendo con su fecha');
+  ok(drawCandidates(s1.library).length === drawCandidates(lib).length - 1, 'el elegido sale del sorteo');
+  throws(() => start(s1.library, drawCandidates(s1.library)[0].id), 'no se empieza otro mientras se lee uno');
+  throws(() => start(s1.library, pick.id), 'el que ya se lee no se vuelve a empezar');
+  throws(() => start(lib, 'no-existe'), 'no se empieza un libro que no está');
+  const prestado = lend(lib, pick.id, 'Marta');
+  throws(() => start(prestado, pick.id), 'un libro prestado no se empieza');
+  ok(!startable(prestado).some((b) => b.id === pick.id), 'los prestados no se ofrecen para empezar');
+  const leido = markRead(lib, pick.id);
+  throws(() => start(leido, pick.id), 'un libro leído no se empieza (antes vuelve a «por leer»)');
 }
 
 // --- Bloqueo mientras se lee ---

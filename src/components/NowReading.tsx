@@ -10,11 +10,15 @@ interface Props {
   onAbandon: () => void;
   onOpen: (book: Book) => void;
   onDraw: () => void;
+  /** Elegir a mano en lugar de sortear. */
+  onPick: () => void;
+  /** Libros que se pueden empezar a mano (incluye tomos de sagas que el sorteo se salta). */
+  startable: number;
   onAdd: () => void;
   onProgress: (page: number, pages?: number | null) => boolean;
 }
 
-export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onAdd, onProgress }: Props) {
+export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, onDraw, onPick, startable, onAdd, onProgress }: Props) {
   if (current) {
     return (
       <section className="hero hero--reading" aria-label="Lectura actual">
@@ -53,6 +57,19 @@ export function NowReading({ current, candidates, onFinish, onAbandon, onOpen, o
             <div className="hero-actions">
               <button type="button" className="btn btn--primary btn--big" onClick={onDraw}>
                 Decidir mi siguiente libro
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={onPick}>
+                Prefiero elegirlo yo
+              </button>
+            </div>
+          </>
+        ) : startable > 0 ? (
+          <>
+            <h2>Elige tu siguiente libro</h2>
+            <p className="muted">Los que tienes por leer esperan a un tomo anterior de su saga, así que no hay sorteo. Puedes empezar el que quieras.</p>
+            <div className="hero-actions">
+              <button type="button" className="btn btn--primary btn--big" onClick={onPick}>
+                Elegir mi siguiente libro
               </button>
             </div>
           </>

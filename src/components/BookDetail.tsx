@@ -20,6 +20,10 @@ interface Props {
   onRemove: () => void;
   onFinish: (outcome: Outcome) => void;
   onMarkRead: () => void;
+  /** Empezar a leerlo ya, sin sorteo. */
+  onStart: () => void;
+  /** Título del libro que se está leyendo ahora, si es otro: mientras tanto no se puede empezar este. */
+  readingOther?: string;
   onBackToPending: () => void;
   onProgress: (page: number, pages?: number | null) => boolean;
   onAddQuote: (text: string) => boolean;
@@ -45,6 +49,8 @@ export function BookDetail({
   onRemove,
   onFinish,
   onMarkRead,
+  onStart,
+  readingOther,
   onBackToPending,
   onProgress,
   onAddQuote,
@@ -169,10 +175,18 @@ export function BookDetail({
             </button>
           </>
         )}
+        {book.status === 'pendiente' && !book.loan && !readingOther && (
+          <button type="button" className="btn btn--primary" onClick={onStart}>
+            📖 Empezar a leer
+          </button>
+        )}
         {book.status === 'pendiente' && (
           <button type="button" className="btn btn--ghost" onClick={onMarkRead}>
             Ya lo había leído
           </button>
+        )}
+        {book.status === 'pendiente' && !book.loan && readingOther && (
+          <p className="muted small">Para empezarlo, termina o deja antes «{readingOther}».</p>
         )}
         {closed && (
           <button type="button" className="btn btn--ghost" onClick={onBackToPending}>
