@@ -8,6 +8,7 @@
  *   - la velocidad de lectura y el tiempo que falta para terminar un libro
  *   - la cita al azar del inicio y la limpieza del texto leído de una foto (OCR)
  *   - importar desde Goodreads o un CSV propio
+ *   - el tema propio (la paleta que sale de un color) y el orden de las secciones del inicio
  *   - las curiosidades de Wikipedia: qué artículo se elige y qué frases se sacan
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
@@ -104,13 +105,14 @@ import {
 } from '../src/engine/library';
 import { importBooks, parseCsv, parseImportDate, readBooksCsv, splitSeriesTitle } from '../src/engine/csvImport';
 import { tidyOcr } from '../src/services/ocr';
+import { cleanHex, contrast, paletteCss, paletteFor } from '../src/services/palette';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
 import { CHEERS, cheerFor, partySize, say } from '../src/engine/cheers';
 import { packRows, spineSize, SPINE_MAX, SPINE_MIN } from '../src/engine/spines';
 import { tidyDescription } from '../src/services/bookInfo';
 import { clampQuad, defaultQuad, isConvex, mapPoint, quadSize, rotateQuad, squareToQuad, warpQuad, type Quad } from '../src/engine/perspective';
-import { DEFAULT_LOOK, isDark, parseLook } from '../src/services/look';
+import { DEFAULT_LOOK, isDark, moveSection, parseLook } from '../src/services/look';
 import { looksSpanish, splitForTranslation } from '../src/services/translate';
 import { extractFacts, rankHits, splitSentences } from '../src/services/curiosities';
 import type { Library, Trato } from '../src/types';
@@ -550,10 +552,9 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
 // --- Apariencia ---
 {
   ok(JSON.stringify(parseLook(null)) === JSON.stringify(DEFAULT_LOOK), 'sin preferencias, la de siempre');
-  ok(
-    JSON.stringify(parseLook({ theme: 'menta', mode: 'oscuro', shelf: 'lomos', group: 'sagas' })) === '{"theme":"menta","mode":"oscuro","shelf":"lomos","group":"sagas"}',
-    'se leen las preferencias',
-  );
+  const read = parseLook({ theme: 'menta', mode: 'oscuro', shelf: 'lomos', group: 'sagas' });
+  ok(read.theme === 'menta' && read.mode === 'oscuro' && read.shelf === 'lomos' && read.group === 'sagas', 'se leen las preferencias');
+  ok(read.sections.join() === 'lectura,cita,resumen,estanteria' && read.hidden.length === 0, 'las preferencias de antes llevan el inicio de siempre');
   ok(parseLook({ theme: 'menta' }).group === 'ninguno', 'las preferencias de antes, sin agrupar, siguen igual');
   const weird = parseLook({ theme: 'negro', mode: 1, shelf: 'pila', group: 'editoriales' });
   ok(weird.theme === 'rosa' && weird.mode === 'auto' && weird.shelf === 'portadas' && weird.group === 'ninguno', 'valores raros vuelven a los de siempre');
@@ -1058,7 +1059,6 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(yearStats(r, 2027).speed?.pagesPerHour === 33 && yearStats(r, 2027, 1).speed === null, 'la velocidad del año y de un mes sin datos');
 }
 
-
 // --- Cita al azar ---
 {
   let r = emptyLibrary('Ana');
@@ -1081,7 +1081,6 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(randomQuote(all.slice(0, 1), all[0])?.text === all[0].text, 'con una sola cita, sale esa');
 }
 
-
 // --- Texto leído de una foto (OCR) ---
 {
   ok(tidyOcr('Era el mejor de los tiem-\npos, era el peor de los\ntiempos.') === 'Era el mejor de los tiempos, era el peor de los tiempos.', 'une las palabras cortadas y las líneas');
@@ -1090,7 +1089,6 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(tidyOcr('Madrid-\nBarcelona') === 'Madrid- Barcelona', 'un guion antes de mayúscula no es una palabra cortada');
   ok(tidyOcr('x'.repeat(5000)).length === 1000, 'no pasa del largo de una cita');
 }
-
 
 // --- Importar desde Goodreads o un CSV ---
 {
@@ -1151,6 +1149,29 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(readBooksCsv('Title,Date Read\nA,2020-01-01\nB,', now).rows.map((r) => r.status).join() === 'terminado,pendiente', 'sin estado: leído si tiene fecha de lectura');
   throws(() => readBooksCsv('Autor,Páginas\nX,10', now), 'sin columna de título no se puede importar');
   throws(() => readBooksCsv('Título', now), 'un CSV solo con la cabecera no importa nada');
+}
+
+// --- Tema propio y orden del inicio ---
+{
+  ok(cleanHex('#EC4899') === '#ec4899' && cleanHex('rojo') === null && cleanHex('#fff') === null, 'el color propio es un hex de 6 cifras');
+  for (const c of ['#ec4899', '#ffff00', '#000000', '#ffffff', '#1e90ff', '#808080']) {
+    const p = paletteFor(c);
+    const hexes = [...Object.values(p.both), ...Object.values(p.light)].filter((v) => v.startsWith('#'));
+    ok(hexes.every((v) => /^#[0-9a-f]{6}$/.test(v)), `la paleta de ${c} son colores válidos`);
+    ok(contrast(p.light['--accent-text'], '#ffffff') >= 4.5, `el texto con acento de ${c} se lee sobre blanco`);
+    ok(contrast(p.light['--ink'], p.light['--bg']) >= 7, `el texto de ${c} se lee sobre el fondo`);
+  }
+  const css = paletteCss('#1e90ff');
+  ok(css.startsWith(":root[data-theme='propio']{--accent:") && css.includes(":not([data-mode='dark'])"), 'los acentos valen en el modo noche; las superficies solo en claro');
+  ok(!/--bg:/.test(css.split(':not(')[0]), 'el fondo del modo noche no se pisa');
+
+  const own = parseLook({ theme: 'propio', custom: '#1E90FF', sections: ['estanteria', 'cita', 'cita', 'raro'], hidden: ['cita', 'estanteria', 'raro'] });
+  ok(own.theme === 'propio' && own.custom === '#1e90ff', 'se lee el tema propio con su color');
+  ok(own.sections.join() === 'lectura,estanteria,cita,resumen', 'el orden guardado, sin repetidas ni raras, y las que falten en su sitio');
+  ok(own.hidden.join() === 'cita', 'la estantería no se puede esconder');
+  ok(parseLook({ theme: 'propio', custom: 'azul' }).custom === DEFAULT_LOOK.custom, 'un color raro vuelve al de siempre');
+  ok(moveSection(DEFAULT_LOOK.sections, 'resumen', -1).join() === 'lectura,resumen,cita,estanteria', 'subir una sección');
+  ok(moveSection(DEFAULT_LOOK.sections, 'lectura', -1) === DEFAULT_LOOK.sections, 'la primera no sube más');
 }
 
 // --- Curiosidades de Wikipedia ---

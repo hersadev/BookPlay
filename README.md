@@ -105,8 +105,12 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Lista de deseos**, aparte de la estantería y fuera del sorteo, con notas (quién te lo
   recomendó, dónde lo viste…). Con «¡Ya lo tengo!» pasa a la estantería; si lo añades o escaneas
   directamente, también sale de la lista.
-- **Colores y modo noche** (menú ⋯): temas rosa, lavanda, melocotón y verde menta, y un modo
-  noche en malva y ciruela, fijo o siguiendo el modo oscuro del móvil. Se guarda en cada dispositivo.
+- **Colores y modo noche** (menú ⋯): temas rosa, lavanda, melocotón y verde menta, o **tu
+  color**: eliges uno y de él sale la paleta entera (fondos, baldas y un color secundario),
+  cuidando que el texto se siga leyendo. Hay un modo noche en malva y ciruela, fijo o siguiendo el
+  modo oscuro del móvil. Se guarda en cada dispositivo.
+- **Ordenar el inicio.** En el mismo menú se suben, bajan o esconden las secciones del inicio: lo
+  que lees, la cita al azar, el resumen con el reto y la estantería (esta siempre se ve).
 - **Vista de lomos.** El botón 📚 junto al orden pone los libros de canto, como en una estantería
   de verdad: el grosor sale de las páginas, el que lees lleva marcapáginas y los leídos su nota.
 - Filtros (por leer, leyendo, leídos, abandonados, prestados), búsqueda por título, autor, saga o
@@ -137,7 +141,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cronómetro, curiosidades, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cronómetro, curiosidades, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor, importación de copias, velocidad de lectura, importar de Goodreads o CSV, citas (cita al azar y texto de fotos), tema propio y orden del inicio |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura
@@ -151,8 +155,11 @@ npm run dev      # http://localhost:5176
 - `src/services/translate.ts`: detecta si la sinopsis no está en español y la traduce.
 - `src/services/curiosities.ts`: busca el libro o el autor en Wikipedia y saca el resumen y las
   frases más curiosas del artículo.
-- `src/services/look.ts`: tema, modo noche y vista; `index.html` lo aplica antes de pintar.
-  Los colores son variables CSS al principio de `src/styles.css`.
+- `src/services/look.ts`: tema, modo noche, vista y orden del inicio; `index.html` lo aplica
+  antes de pintar. Los colores son variables CSS al principio de `src/styles.css`; las del tema
+  propio las genera `src/services/palette.ts` a partir de un color.
+- `src/engine/csvImport.ts`: lee el CSV de Goodreads o uno propio y mete los libros sin repetir.
+- `src/services/ocr.ts`: lee el texto de una foto de la página (Tesseract, cargado solo al usarlo).
 - `src/engine/spines.ts`: grosor de los lomos y reparto en baldas.
 - `src/engine/isbn.ts`, `src/services/isbnLookup.ts` y `src/services/scanner.ts`: validación del
   ISBN, datos de la edición y lector de códigos (BarcodeDetector nativo o zxing-wasm en Safari).

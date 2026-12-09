@@ -3941,6 +3941,116 @@ p {
   box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line);
 }
 
+/* Tu color: el selector nativo, en grande y redondo. */
+.own-color {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 14px;
+  background: var(--card-soft);
+  box-shadow: inset 0 0 0 2px var(--line);
+  cursor: pointer;
+}
+
+.own-color > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.own-color input {
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.own-color input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.own-color input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line);
+}
+
+.own-color input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.own-color.is-off {
+  opacity: 0.8;
+}
+
+/* Orden de las secciones del inicio. */
+.home-order {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.home-order li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.8rem;
+  border-radius: 14px;
+  background: var(--card-soft);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.home-order li.is-hidden .home-order-text {
+  opacity: 0.5;
+}
+
+.home-order-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-order-show {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.home-order-show input {
+  accent-color: var(--accent);
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.home-order-move {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.home-order-move .btn--icon {
+  width: 2.1rem;
+  height: 2.1rem;
+  font-size: 1rem;
+}
+
+.home-order-move .btn--icon:disabled {
+  opacity: 0.35;
+}
+
 .view-toggle {
   flex: none;
   width: 2.45rem;
@@ -4302,7 +4412,6 @@ p {
   aspect-ratio: auto;
   box-shadow: none;
 }
-
 
 .covercal-n {
   position: absolute;

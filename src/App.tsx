@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { AddBook } from './components/AddBook';
 import { AppearanceModal } from './components/AppearanceModal';
@@ -263,6 +263,8 @@ export function App() {
   const groups = grouping === 'ninguno' ? [] : groupBooks(library, books, grouping);
   const wishes = visibleWishes(library, query);
   const quotes = allQuotes(library);
+  // Las secciones del inicio, en tu orden; la cita solo si hay alguna guardada.
+  const homeSections = look.sections.filter((id) => !look.hidden.includes(id) && (id !== 'cita' || quotes.length > 0));
   const find = (id: string) => library.books.find((b) => b.id === id);
   const thisYear = new Date().getFullYear();
   const goal = library.goals[thisYear];
@@ -472,145 +474,151 @@ export function App() {
         </main>
       ) : (
         <main className="content">
-          <NowReading
-            reading={reading}
-            candidates={drawn ? 0 : candidates.length}
-            startable={pickable.length}
-            onFinish={(b) => openReview(b, 'terminado')}
-            onAbandon={(b) => openReview(b, 'abandonado')}
-            onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
-            onDraw={() => setDialog({ kind: 'draw' })}
-            onPick={() => setDialog({ kind: 'pick' })}
-            onAdd={() => setDialog({ kind: 'add' })}
-            onProgress={(b) => progressOf(b.id)}
-            readToday={(b) => pagesOn(library, b.id, today)}
-            timer={library.timer}
-            timeOf={(b) => timeOf(library, b.id)}
-            onTimerStart={timerStart}
-            onTimerStop={timerStop}
-            paceOf={(b) => pace(library, b)}
-            onCuriosities={(b) => setDialog({ kind: 'curious', id: b.id })}
-            streak={readingStreak}
-            onStreak={() => setDialog({ kind: 'stats' })}
-            onCalendar={() => setDialog({ kind: 'calendar' })}
-          />
+          {homeSections.map((id) => (
+            <Fragment key={id}>
+              {id === 'lectura' ? (
+                <NowReading
+                  reading={reading}
+                  candidates={drawn ? 0 : candidates.length}
+                  startable={pickable.length}
+                  onFinish={(b) => openReview(b, 'terminado')}
+                  onAbandon={(b) => openReview(b, 'abandonado')}
+                  onOpen={(b) => setDialog({ kind: 'detail', id: b.id })}
+                  onDraw={() => setDialog({ kind: 'draw' })}
+                  onPick={() => setDialog({ kind: 'pick' })}
+                  onAdd={() => setDialog({ kind: 'add' })}
+                  onProgress={(b) => progressOf(b.id)}
+                  readToday={(b) => pagesOn(library, b.id, today)}
+                  timer={library.timer}
+                  timeOf={(b) => timeOf(library, b.id)}
+                  onTimerStart={timerStart}
+                  onTimerStop={timerStop}
+                  paceOf={(b) => pace(library, b)}
+                  onCuriosities={(b) => setDialog({ kind: 'curious', id: b.id })}
+                  streak={readingStreak}
+                  onStreak={() => setDialog({ kind: 'stats' })}
+                  onCalendar={() => setDialog({ kind: 'calendar' })}
+                />
+              ) : id === 'cita' ? (
+                <RandomQuote quotes={quotes} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onShare={(q) => setDialog({ kind: 'quote', id: q.book.id, index: q.index })} />
+              ) : id === 'resumen' ? (
+                <ul className="stats" aria-label="Resumen">
+                  <li>
+                    <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
+                  </li>
+                  <li>
+                    <strong>{s.pendiente}</strong> por leer
+                  </li>
+                  <li>
+                    <strong>{s.terminado}</strong> {s.terminado === 1 ? 'leído' : 'leídos'}
+                  </li>
+                  {s.abandonado > 0 && (
+                    <li>
+                      <strong>{s.abandonado}</strong> {s.abandonado === 1 ? 'abandonado' : 'abandonados'}
+                    </li>
+                  )}
+                  {s.lent > 0 && (
+                    <li>
+                      <strong>{s.lent}</strong> {s.lent === 1 ? 'prestado' : 'prestados'}
+                    </li>
+                  )}
+                  {s.average !== null && (
+                    <li>
+                      <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
+                    </li>
+                  )}
+                  <li className="stats-more">
+                    <button type="button" onClick={() => setDialog({ kind: 'stats' })}>
+                      {goal ? (
+                        <>
+                          🎯 <strong>{readThisYear}</strong> de {goal} en {thisYear}
+                        </>
+                      ) : (
+                        <>📊 Estadísticas y reto</>
+                      )}
+                      <span aria-hidden="true"> ›</span>
+                    </button>
+                  </li>
+                </ul>
+              ) : (
+                <>
+                  {library.books.length > 0 && (
+                    <div className="toolbar">
+                      <div className="chips" role="tablist" aria-label="Filtrar">
+                        {filters.map((f) => (
+                          <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`chip${filter === f.id ? ' is-on' : ''}`} onClick={() => setFilter(f.id)}>
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="toolbar-right">
+                        <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título, autor o etiqueta…" aria-label="Buscar" />
+                        <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
+                          <option value="recientes">Recientes</option>
+                          <option value="titulo">Título</option>
+                          <option value="autor">Autor</option>
+                          <option value="puntuacion">Puntuación</option>
+                        </select>
+                        {shelfToggle}
+                      </div>
+                      <div className="chips chips--tags" role="radiogroup" aria-label="Repartir en bibliotecas">
+                        <span className="chips-label" aria-hidden="true">
+                          🗂️
+                        </span>
+                        {groupings.map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={grouping === g.id}
+                            className={`chip chip--group${grouping === g.id ? ' is-on' : ''}`}
+                            onClick={() => updateLook({ group: g.id })}
+                          >
+                            {g.label}
+                          </button>
+                        ))}
+                      </div>
+                      {tags.length > 0 && (
+                        <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
+                          <span className="chips-label" aria-hidden="true">
+                            🏷️
+                          </span>
+                          {tags.map((t) => {
+                            const on = activeTag !== null && fold(activeTag) === fold(t.tag);
+                            return (
+                              <button key={t.tag} type="button" aria-pressed={on} className={`chip chip--tag${on ? ' is-on' : ''}`} onClick={() => setTag(on ? null : t.tag)}>
+                                {t.tag} <span className="chip-count">{t.count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-          {quotes.length > 0 && (
-            <RandomQuote quotes={quotes} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onShare={(q) => setDialog({ kind: 'quote', id: q.book.id, index: q.index })} />
-          )}
-
-          <ul className="stats" aria-label="Resumen">
-            <li>
-              <strong>{s.total}</strong> {s.total === 1 ? 'libro' : 'libros'}
-            </li>
-            <li>
-              <strong>{s.pendiente}</strong> por leer
-            </li>
-            <li>
-              <strong>{s.terminado}</strong> {s.terminado === 1 ? 'leído' : 'leídos'}
-            </li>
-            {s.abandonado > 0 && (
-              <li>
-                <strong>{s.abandonado}</strong> {s.abandonado === 1 ? 'abandonado' : 'abandonados'}
-              </li>
-            )}
-            {s.lent > 0 && (
-              <li>
-                <strong>{s.lent}</strong> {s.lent === 1 ? 'prestado' : 'prestados'}
-              </li>
-            )}
-            {s.average !== null && (
-              <li>
-                <strong>{s.average.toLocaleString('es-ES')}</strong> ★ de media
-              </li>
-            )}
-            <li className="stats-more">
-              <button type="button" onClick={() => setDialog({ kind: 'stats' })}>
-                {goal ? (
-                  <>
-                    🎯 <strong>{readThisYear}</strong> de {goal} en {thisYear}
-                  </>
-                ) : (
-                  <>📊 Estadísticas y reto</>
-                )}
-                <span aria-hidden="true"> ›</span>
-              </button>
-            </li>
-          </ul>
-
-          {library.books.length > 0 && (
-            <div className="toolbar">
-              <div className="chips" role="tablist" aria-label="Filtrar">
-                {filters.map((f) => (
-                  <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`chip${filter === f.id ? ' is-on' : ''}`} onClick={() => setFilter(f.id)}>
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              <div className="toolbar-right">
-                <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título, autor o etiqueta…" aria-label="Buscar" />
-                <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
-                  <option value="recientes">Recientes</option>
-                  <option value="titulo">Título</option>
-                  <option value="autor">Autor</option>
-                  <option value="puntuacion">Puntuación</option>
-                </select>
-                {shelfToggle}
-              </div>
-              <div className="chips chips--tags" role="radiogroup" aria-label="Repartir en bibliotecas">
-                <span className="chips-label" aria-hidden="true">
-                  🗂️
-                </span>
-                {groupings.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={grouping === g.id}
-                    className={`chip chip--group${grouping === g.id ? ' is-on' : ''}`}
-                    onClick={() => updateLook({ group: g.id })}
-                  >
-                    {g.label}
-                  </button>
-                ))}
-              </div>
-              {tags.length > 0 && (
-                <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
-                  <span className="chips-label" aria-hidden="true">
-                    🏷️
-                  </span>
-                  {tags.map((t) => {
-                    const on = activeTag !== null && fold(activeTag) === fold(t.tag);
-                    return (
-                      <button key={t.tag} type="button" aria-pressed={on} className={`chip chip--tag${on ? ' is-on' : ''}`} onClick={() => setTag(on ? null : t.tag)}>
-                        {t.tag} <span className="chip-count">{t.count}</span>
+                  {library.books.length === 0 ? (
+                    <div className="empty">
+                      <div className="empty-shelf" aria-hidden="true" />
+                      <h2>Tu estantería está vacía</h2>
+                      <p className="muted">Añade los libros que tienes en casa: escribe el título y te busco la portada.</p>
+                      <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
+                        Añadir mi primer libro
                       </button>
-                    );
-                  })}
-                </div>
+                      <button type="button" className="btn btn--link" onClick={() => setDialog({ kind: 'importCsv' })}>
+                        o tráelos de Goodreads o de un CSV
+                      </button>
+                    </div>
+                  ) : books.length === 0 ? (
+                    <p className="empty muted">No hay libros que coincidan.</p>
+                  ) : grouping !== 'ninguno' ? (
+                    <ShelfGroups groups={groups} by={grouping} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
+                  ) : (
+                    <BookShelf books={books} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
+                  )}
+                </>
               )}
-            </div>
-          )}
-
-          {library.books.length === 0 ? (
-            <div className="empty">
-              <div className="empty-shelf" aria-hidden="true" />
-              <h2>Tu estantería está vacía</h2>
-              <p className="muted">Añade los libros que tienes en casa: escribe el título y te busco la portada.</p>
-              <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
-                Añadir mi primer libro
-              </button>
-              <button type="button" className="btn btn--link" onClick={() => setDialog({ kind: 'importCsv' })}>
-                o tráelos de Goodreads o de un CSV
-              </button>
-            </div>
-          ) : books.length === 0 ? (
-            <p className="empty muted">No hay libros que coincidan.</p>
-          ) : grouping !== 'ninguno' ? (
-            <ShelfGroups groups={groups} by={grouping} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
-          ) : (
-            <BookShelf books={books} view={look.shelf} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} />
-          )}
+            </Fragment>
+          ))}
         </main>
       )}
 

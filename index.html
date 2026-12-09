@@ -19,7 +19,15 @@
       try {
         var look = JSON.parse(localStorage.getItem('bookplay:look') || 'null') || {};
         var root = document.documentElement;
-        if (['lavanda', 'melocoton', 'menta'].indexOf(look.theme) >= 0) root.dataset.theme = look.theme;
+        if (['lavanda', 'melocoton', 'menta', 'propio'].indexOf(look.theme) >= 0) root.dataset.theme = look.theme;
+        // El tema propio llega ya convertido en CSS (lo genera src/services/palette.ts).
+        var css = look.theme === 'propio' && localStorage.getItem('bookplay:theme-css');
+        if (css) {
+          var style = document.createElement('style');
+          style.id = 'theme-propio';
+          style.textContent = css;
+          document.head.appendChild(style);
+        }
         var mode = look.mode || 'auto';
         if (mode === 'oscuro' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) root.dataset.mode = 'dark';
       } catch (e) {}
