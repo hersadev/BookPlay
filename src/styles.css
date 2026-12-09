@@ -4095,14 +4095,43 @@ p {
   transform: translateY(-2px) rotate(-1deg);
 }
 
-.covercal-day .cover {
+/* Las portadas del día en mosaico: una entera, dos a medias, tres (la grande a la izquierda) o cuatro. */
+.covercal-covers {
   position: absolute;
   inset: 0;
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+}
+
+.covercal-covers--2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.covercal-covers--3 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.covercal-covers--3 > :first-child {
+  grid-row: span 2;
+}
+
+.covercal-covers--4 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.covercal-day .cover {
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   border-radius: 0;
   aspect-ratio: auto;
+  box-shadow: none;
 }
+
 
 .covercal-n {
   position: absolute;
@@ -4123,12 +4152,9 @@ p {
 }
 
 .covercal-more {
-  position: absolute;
-  bottom: 3px;
-  right: 3px;
-  padding: 0 0.35em;
-  border-radius: 999px;
-  font-size: clamp(0.58rem, 2vw, 0.72rem);
+  display: grid;
+  place-items: center;
+  font-size: clamp(0.58rem, 2vw, 0.8rem);
   font-weight: 800;
   background: var(--accent);
   color: var(--on-accent);

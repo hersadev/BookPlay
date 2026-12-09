@@ -23,9 +23,12 @@ interface Day {
 
 const monthIndex = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)) - 1;
 
+/** Portadas que caben en un día: con más libros, la última casilla es «+N». */
+const MAX_COVERS = 4;
+
 /**
- * Calendario de lecturas: cada día lleva la portada del libro que más leíste (por páginas y
- * tiempo de cronómetro) y una banderita si terminaste alguno. Al tocar un día se ven todos.
+ * Calendario de lecturas: cada día lleva las portadas de los libros que leíste (la del que más,
+ * primero y más grande) y una banderita si terminaste alguno. Al tocar un día se ven todos.
  */
 export function ReadingCalendar({ library, onOpen, onClose }: Props) {
   const now = new Date();
@@ -59,15 +62,8 @@ export function ReadingCalendar({ library, onOpen, onClose }: Props) {
   const offset = (new Date(y, m, 1).getDay() + 6) % 7;
   const cells = Array.from({ length: count }, (_, i) => dayKey(new Date(y, m, i + 1, 12)));
 
-  /** El libro que se ve en un día: el que más leíste o, si no apuntaste nada, el que terminaste. */
-  const coverOf = (d: Day | undefined): Book | undefined => {
-    if (!d) return undefined;
-    for (const e of d.entries) {
-      const b = find(e.bookId);
-      if (b) return b;
-    }
-    return d.finished[0];
-  };
+  /** Los libros de un día, del que más leíste al que menos, y luego los que solo terminaste. */
+  const bookList = (d: Day | undefined): Book[] => (d ? [...booksOf(d)].map((id) => find(id)!) : []);
   const booksOf = (d: Day) => new Set([...d.entries.map((e) => e.bookId).filter((id) => find(id)), ...d.finished.map((b) => b.id)]);
 
   const monthDays = cells.filter((c) => days.has(c));
@@ -103,8 +99,12 @@ export function ReadingCalendar({ library, onOpen, onClose }: Props) {
           ))}
           {cells.map((d, i) => {
             const day = days.get(d);
-            const book = coverOf(day);
-            const more = day ? booksOf(day).size - 1 : 0;
+            const list = bookList(day);
+            const book = list[0];
+            const more = list.length - 1;
+            // Si no caben todas, la última casilla dice cuántas faltan.
+            const shown = list.length > MAX_COVERS ? list.slice(0, MAX_COVERS - 1) : list;
+            const hidden = list.length - shown.length;
             const future = d > today;
             const label = `${i + 1} de ${MONTHS[m]}: ${book ? `${book.title}${more > 0 ? ` y ${plural(more, 'libro más', 'libros más')}` : ''}` : future ? 'aún no ha llegado' : 'sin lectura'}`;
             return (
@@ -118,9 +118,15 @@ export function ReadingCalendar({ library, onOpen, onClose }: Props) {
                 aria-pressed={picked === d}
                 onClick={() => setPicked(picked === d ? null : d)}
               >
-                {book && <Cover title={book.title} cover={book.cover} className="cover--xs" />}
+                {book && (
+                  <span className={`covercal-covers covercal-covers--${shown.length + (hidden ? 1 : 0)}`} aria-hidden="true">
+                    {shown.map((b) => (
+                      <Cover key={b.id} title={b.title} cover={b.cover} className="cover--xs" />
+                    ))}
+                    {hidden > 0 && <span className="covercal-more">+{hidden}</span>}
+                  </span>
+                )}
                 <span className="covercal-n">{i + 1}</span>
-                {more > 0 && <span className="covercal-more">+{more}</span>}
                 {day && day.finished.length > 0 && (
                   <span className="covercal-done" aria-hidden="true">
                     🏁
@@ -167,7 +173,7 @@ export function ReadingCalendar({ library, onOpen, onClose }: Props) {
                 ]
                   .filter(Boolean)
                   .join(' · ')
-              : `En ${MONTHS[m]} aún no has apuntado lecturas. Apunta páginas o usa el cronómetro y aquí saldrá la portada de cada día.`}
+              : `En ${MONTHS[m]} aún no has apuntado lecturas. Apunta páginas o usa el cronómetro y aquí saldrán las portadas de cada día.`}
           </p>
         )}
       </div>

@@ -60,9 +60,9 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   ventas, cómo se escribió…), de tres en tres. Si no es el artículo que buscabas, «¿No es este?»
   prueba con el siguiente, y se puede buscar otra cosa (un personaje, un lugar…). Si no hay
   artículo en español, usa el inglés y lo traduce como las sinopsis.
-- **Calendario de lecturas.** Un mes en el que cada día lleva la portada del libro que más
-  leíste (páginas y tiempo de cronómetro), un +2 si fueron varios y una 🏁 el día que terminaste
-  uno. Al tocar un día ves todos sus libros con lo que leíste de cada uno. Está en el menú ⋯ y
+- **Calendario de lecturas.** Un mes en el que cada día lleva en mosaico las portadas de los
+  libros que leíste (la del que más, por páginas y tiempo de cronómetro, primero y más grande;
+  con más de cuatro, un +N) y una 🏁 el día que terminaste uno. Al tocar un día ves todos sus libros con lo que leíste de cada uno. Está en el menú ⋯ y
   junto a la racha.
 - **Progreso por páginas.** En la tarjeta de cada libro que estás leyendo (o en su ficha) apuntas las
   páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
