@@ -1,8 +1,9 @@
 import type { Streak } from '../engine/library';
-import type { Book } from '../types';
+import type { Book, Timer } from '../types';
 import { Cover } from './Cover';
 import { plural, readingFor } from './format';
 import { ReadingProgress, type ProgressInput } from './ReadingProgress';
+import { ReadingTimer } from './ReadingTimer';
 
 interface Props {
   /** Los libros que lees, el de la ruleta primero. */
@@ -21,6 +22,11 @@ interface Props {
   onProgress: (book: Book) => (input: ProgressInput) => boolean;
   /** Páginas de cada libro apuntadas hoy. */
   readToday: (book: Book) => number;
+  timer: Timer | null;
+  /** Segundos ya apuntados de cada libro con el cronómetro. */
+  timeOf: (book: Book) => number;
+  onTimerStart: (book: Book) => void;
+  onTimerStop: () => void;
   streak: Streak;
   /** Abre las estadísticas, donde está el calendario de la racha. */
   onStreak: () => void;
@@ -131,10 +137,15 @@ function ReadingCard({
   onOpen,
   onProgress,
   readToday,
+  timer,
+  timeOf,
+  onTimerStart,
+  onTimerStop,
   streak,
   onStreak,
 }: Props & { book: Book; first: boolean }) {
   const drawn = isDrawn(book);
+  const other = timer && timer.bookId !== book.id ? reading.find((b) => b.id === timer.bookId)?.title : undefined;
   return (
     <article className={`hero hero--reading${first ? '' : ' hero--compact'}${drawn ? ' is-drawn' : ' is-chosen'}`} aria-label={book.title}>
       <button type="button" className="hero-cover" onClick={() => onOpen(book)} aria-label={`Ver ${book.title}`}>
@@ -149,6 +160,13 @@ function ReadingCard({
         {book.author && <p className="hero-author">{book.author}</p>}
         <p className="muted">{readingFor(book.startedAt)}</p>
         <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} />
+        <ReadingTimer
+          timer={timer?.bookId === book.id ? timer : null}
+          total={timeOf(book)}
+          otherRunning={other}
+          onStart={() => onTimerStart(book)}
+          onStop={onTimerStop}
+        />
         {first && <StreakBadge streak={streak} onClick={onStreak} />}
         <div className="hero-actions">
           <button type="button" className="btn btn--primary" onClick={() => onFinish(book)}>

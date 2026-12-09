@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { goalPace, MAX_GOAL, readingYears, yearStats, type NameCount } from '../engine/library';
 import type { Library } from '../types';
 import { Cover } from './Cover';
-import { plural } from './format';
+import { formatDuration, plural } from './format';
 import { Modal } from './Modal';
 import { Stars } from './Stars';
 import { StreakCalendar } from './StreakCalendar';
@@ -47,7 +47,7 @@ export function StatsModal({ library, onSetGoal, onSummary, onClose, initialYear
 
         {year === now.getFullYear() && <StreakCalendar library={library} now={now} />}
 
-        {yearRead + st.abandoned.length + st.pagesRead === 0 && month === null ? (
+        {yearRead + st.abandoned.length + st.pagesRead + st.secondsRead === 0 && month === null ? (
           <p className="stats-empty muted">
             {year > now.getFullYear() ? `Cuando empiece ${year} verás aquí tus lecturas.` : `En ${year} no terminaste ni dejaste ningún libro.`}
           </p>
@@ -91,6 +91,13 @@ export function StatsModal({ library, onSetGoal, onSummary, onClose, initialYear
                   st.withoutPages > 0 && <small>sin contar {plural(st.withoutPages, 'libro sin páginas', 'libros sin páginas')}</small>
                 )}
               </li>
+              {st.secondsRead > 0 && (
+                <li>
+                  <strong>{formatDuration(st.secondsRead)}</strong>
+                  <span>leyendo</span>
+                  <small>con el cronómetro</small>
+                </li>
+              )}
               <li>
                 <strong>{st.average === null ? '–' : st.average.toLocaleString('es-ES')}</strong>
                 <span>{st.average === null ? 'sin puntuar' : '★ de media'}</span>

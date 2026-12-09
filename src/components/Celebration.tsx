@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cheerFor, partySize, type PartySize } from '../engine/cheers';
 import { Cover } from './Cover';
+import { formatDuration } from './format';
 import { Stars } from './Stars';
 import type { Trato } from '../types';
 
@@ -13,6 +14,8 @@ interface Props {
   trato: Trato | null;
   /** Qué toca ahora: girar la ruleta, seguir con otra lectura… */
   next: string;
+  /** Segundos que se leyó con el cronómetro, si se usó. */
+  time?: number;
   onDone: () => void;
 }
 
@@ -24,7 +27,7 @@ const SHOW_MS = 6000;
  * un estallido detrás de la tarjeta y, con 4 o 5 estrellas, lluvia desde arriba) y una tarjeta
  * con el libro, sus estrellas y una frase. No tapa la app: se puede seguir tocando por debajo.
  */
-export function Celebration({ title, author, cover, rating, trato, next, onDone }: Props) {
+export function Celebration({ title, author, cover, rating, trato, next, time, onDone }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [cheer] = useState(() => cheerFor(rating, trato));
   const done = useRef(onDone);
@@ -57,6 +60,7 @@ export function Celebration({ title, author, cover, rating, trato, next, onDone 
         <p className="party-title">{title}</p>
         {rating !== null && <Stars value={rating} size="lg" />}
         <p className="party-cheer">{cheer}</p>
+        {time ? <p className="party-next">⏱ Lo has leído en {formatDuration(time)}</p> : null}
         <p className="party-next">{next}</p>
       </div>
     </div>

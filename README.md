@@ -49,11 +49,17 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   Los que eliges tú («✋ Elegir otro libro») se empiezan cuando quieras, aunque ya leas otros.
   Cada lectura lleva su marca, 🎲 de la ruleta o ✋ elegida por ti, en su tarjeta, en la ficha y
   en la cinta de la estantería.
+- **Cronómetro de lectura.** Cada libro que lees tiene un botón ▶: le das al ponerte a leer y
+  otra vez al parar, y se apunta el tiempo en el diario (repartido entre días si pasas la
+  medianoche). Solo va uno a la vez: al darle al de otro libro, se para el anterior. Menos de un
+  minuto no se apunta; si se te olvidó pararlo (más de 3 horas), te pregunta cuánto leíste de
+  verdad, y nunca apunta más de 12 horas de golpe. La ficha y la fiesta del final dicen cuántas
+  horas le has dedicado a cada libro, y las estadísticas, las del año o el mes.
 - **Progreso por páginas.** En la tarjeta de cada libro que estás leyendo (o en su ficha) apuntas las
   páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
   progreso con el porcentaje. El total de páginas se cambia ahí mismo, por si tu edición no tiene las
   mismas que la de internet. Lo que lees cada día queda en un diario que viaja en las copias.
-- **Racha de lectura.** Días seguidos apuntando páginas, con tu mejor racha y un calendario de cada
+- **Racha de lectura.** Días seguidos apuntando páginas o usando el cronómetro, con tu mejor racha y un calendario de cada
   mes en el que los días se colorean según cuánto leíste; al tocar un día ves qué libros fueron. Si
   hoy aún no has leído, la tarjeta de lectura te avisa para no perder la racha.
 - **Géneros.** Cada libro puede llevar un género (de una lista o el que escribas). Los que no lo
@@ -100,7 +106,7 @@ npm run dev      # http://localhost:5176
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve el build para probarlo |
 | `npm run typecheck` | Comprueba los tipos |
-| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
+| `npm run verify` | Prueba las reglas: sorteo, exclusiones, bloqueo de la ruleta, varias lecturas, cronómetro, cierre, progreso, citas, reto, estadísticas, etiquetas, préstamos, deseos, año y sinopsis, traducción, lomos, apariencia, fotos de portada, frases al terminar, largo, papeletas, sagas, bibliotecas por saga y autor e importación |
 | `npm run icons` | Regenera los iconos PNG de `public/icons/` |
 
 ## Estructura

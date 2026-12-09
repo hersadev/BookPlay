@@ -5,7 +5,7 @@ import { BookDetail } from './components/BookDetail';
 import { Celebration } from './components/Celebration';
 import { DrawModal } from './components/DrawModal';
 import { InstallModal } from './components/InstallModal';
-import { plural } from './components/format';
+import { formatDuration, plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import type { ProgressInput } from './components/ReadingProgress';
 import { PickModal } from './components/PickModal';
@@ -30,6 +30,12 @@ import {
   backToPending,
   drawnBook,
   readingBooks,
+  startTimer,
+  stopTimer,
+  timeOf,
+  timerSeconds,
+  MIN_SESSION,
+  MAX_SESSION,
   draw,
   redraw,
   drawCandidates,
@@ -108,7 +114,7 @@ export function App() {
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   /** Libro recién terminado que se está celebrando. */
-  const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null; next: string } | null>(
+  const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null; next: string; time: number } | null>(
     null,
   );
   const [menu, setMenu] = useState(false);
@@ -242,6 +248,34 @@ export function App() {
         () => cheer,
       );
     };
+  /** Cronómetro: al darle al play de otro libro, el anterior se para y se apunta. */
+  const timerStart = (book: Book) => {
+    const prev = library.timer && library.timer.bookId !== book.id ? find(library.timer.bookId) : undefined;
+    apply((l) => startTimer(l, book.id), prev ? `⏱ Paro «${prev.title}» y empiezo a contar «${book.title}»` : undefined);
+  };
+  const timerStop = () => {
+    const timer = library.timer;
+    if (!timer) return;
+    const now = new Date();
+    let seconds = timerSeconds(timer, now);
+    // Si se olvidó pararlo, se pregunta cuánto se leyó de verdad.
+    if (seconds > 3 * 3600) {
+      const shown = Math.floor(Math.min(seconds, MAX_SESSION) / 60);
+      const answer = prompt(
+        `El cronómetro lleva ${formatDuration(seconds)}${seconds > MAX_SESSION ? ` (se apuntan ${formatDuration(MAX_SESSION)} como mucho)` : ''}. ¿Cuántos minutos leíste de verdad?`,
+        String(shown),
+      );
+      if (answer === null) return;
+      const min = Number(answer.replace(',', '.'));
+      if (!Number.isFinite(min) || min < 0) return notify('Escribe los minutos con un número.');
+      seconds = Math.round(min * 60);
+    }
+    const title = find(timer.bookId)?.title ?? 'el libro';
+    apply(
+      (l) => stopTimer(l, now, seconds),
+      seconds < MIN_SESSION ? 'Menos de un minuto: no lo apunto' : `⏱ ${formatDuration(Math.min(seconds, MAX_SESSION))} leyendo «${title}»`,
+    );
+  };
   const borrowers = [...new Set(library.books.flatMap((b) => (b.loan ? [b.loan.to] : [])))].sort((a, b) => a.localeCompare(b, 'es'));
   const lentPending = library.books.filter((b) => b.status === 'pendiente' && b.loan).length;
   const filters = FILTERS.filter((f) => f.id !== 'prestados' || s.lent > 0 || filter === 'prestados');
@@ -404,6 +438,10 @@ export function App() {
             onAdd={() => setDialog({ kind: 'add' })}
             onProgress={(b) => progressOf(b.id)}
             readToday={(b) => pagesOn(library, b.id, today)}
+            timer={library.timer}
+            timeOf={(b) => timeOf(library, b.id)}
+            onTimerStart={timerStart}
+            onTimerStop={timerStop}
             streak={readingStreak}
             onStreak={() => setDialog({ kind: 'stats' })}
           />
@@ -594,6 +632,11 @@ export function App() {
           onFinish={(outcome) => openReview(detail, outcome)}
           onMarkRead={() => setDialog({ kind: 'review', id: detail.id, outcome: 'terminado', mode: 'markRead' })}
           onStart={() => startReading(detail)}
+          timer={library.timer}
+          timeRead={timeOf(library, detail.id)}
+          timerOther={library.timer && library.timer.bookId !== detail.id ? find(library.timer.bookId)?.title : undefined}
+          onTimerStart={() => timerStart(detail)}
+          onTimerStop={timerStop}
           onBackToPending={() => apply((l) => backToPending(l, detail.id), `«${detail.title}» vuelve a estar por leer`) && setDialog(null)}
           onProgress={progressOf(detail.id)}
           readToday={pagesOn(library, detail.id, today)}
@@ -653,7 +696,10 @@ export function App() {
             setDialog(null);
             if (celebrate) {
               const { title, author, cover } = reviewing;
-              setParty({ key: Date.now(), title, author, cover, rating: review.rating, next });
+              // Lo apuntado más lo que llevaba el cronómetro (que `finish` acaba de apuntar con las mismas reglas).
+              const running = library.timer?.bookId === reviewing.id ? timerSeconds(library.timer) : 0;
+              const time = timeOf(library, reviewing.id) + (running >= MIN_SESSION ? Math.min(running, MAX_SESSION) : 0);
+              setParty({ key: Date.now(), title, author, cover, rating: review.rating, next, time });
             }
           }}
         />
@@ -686,7 +732,7 @@ export function App() {
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {party && (
-        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} next={party.next} onDone={() => setParty(null)} />
+        <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} next={party.next} time={party.time} onDone={() => setParty(null)} />
       )}
 
       {toast && (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { dayKey, pagesByDay, streak } from '../engine/library';
+import { dayKey, pagesByDay, secondsByDay, streak } from '../engine/library';
 import type { Library } from '../types';
-import { plural } from './format';
+import { formatDuration, plural } from './format';
 
 interface Props {
   library: Library;
@@ -18,6 +18,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES');
  */
 export function StreakCalendar({ library, now }: Props) {
   const days = pagesByDay(library);
+  const times = secondsByDay(library);
   const st = streak(library, now);
   const today = dayKey(now);
   const [shown, setShown] = useState({ y: now.getFullYear(), m: now.getMonth() });
@@ -40,7 +41,8 @@ export function StreakCalendar({ library, now }: Props) {
   const monthPages = cells.reduce((n, d) => n + (days.get(d) ?? 0), 0);
   const monthDays = cells.filter((d) => days.has(d)).length;
   const max = Math.max(1, ...cells.map((d) => days.get(d) ?? 0));
-  const level = (pages: number) => (pages ? Math.max(1, Math.ceil((pages / max) * 4)) : 0);
+  // Un día con solo cronómetro (0 páginas) también se colorea: leíste.
+  const level = (d: string) => (days.has(d) ? Math.max(1, Math.ceil(((days.get(d) ?? 0) / max) * 4)) : 0);
 
   const title = (id: string) => library.books.find((b) => b.id === id)?.title ?? 'Un libro que ya no está';
   const pickedEntries = picked ? library.log.filter((e) => e.date === picked) : [];
@@ -90,13 +92,15 @@ export function StreakCalendar({ library, now }: Props) {
           const pages = days.get(d) ?? 0;
           const future = d > today;
           // Los días seguidos se unen con una franja, para que la racha se vea de un vistazo.
-          const joinsPrev = pages > 0 && i > 0 && days.has(cells[i - 1]) && (i + offset) % 7 !== 0;
-          const label = `${i + 1} de ${MONTHS[shown.m]}: ${pages ? `${fmt(pages)} páginas` : future ? 'aún no ha llegado' : 'sin lectura'}`;
+          const joinsPrev = days.has(d) && i > 0 && days.has(cells[i - 1]) && (i + offset) % 7 !== 0;
+          const time = times.get(d);
+          const read = [pages ? `${fmt(pages)} páginas` : '', time ? formatDuration(time) : ''].filter(Boolean).join(', ');
+          const label = `${i + 1} de ${MONTHS[shown.m]}: ${read || (future ? 'aún no ha llegado' : 'sin lectura')}`;
           return (
             <button
               key={d}
               type="button"
-              className={`cal-day lv-${level(pages)}${d === today ? ' is-today' : ''}${joinsPrev ? ' is-joined' : ''}${picked === d ? ' is-picked' : ''}`}
+              className={`cal-day lv-${level(d)}${d === today ? ' is-today' : ''}${joinsPrev ? ' is-joined' : ''}${picked === d ? ' is-picked' : ''}`}
               disabled={future}
               aria-label={label}
               title={label}
@@ -119,7 +123,7 @@ export function StreakCalendar({ library, now }: Props) {
               {pickedEntries.map((e) => (
                 <li key={e.bookId}>
                   <span>{title(e.bookId)}</span>
-                  <span className="muted">{plural(e.pages, 'página', 'páginas')}</span>
+                  <span className="muted">{[e.pages ? plural(e.pages, 'página', 'páginas') : '', e.seconds ? formatDuration(e.seconds) : ''].filter(Boolean).join(' · ')}</span>
                 </li>
               ))}
             </ul>

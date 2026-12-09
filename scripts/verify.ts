@@ -4,6 +4,7 @@
  *   - el sorteo solo elige entre los pendientes no excluidos y es uniforme
  *   - con un libro de la ruleta en lectura no se gira otra vez hasta terminarlo o abandonarlo,
  *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
+ *   - el cronómetro de lectura: tiempo por libro y por día, también pasada la medianoche
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
  *   - progreso por páginas, citas favoritas, reto anual y estadísticas del año
@@ -43,6 +44,13 @@ import {
   backToPending,
   drawnBook,
   readingBooks,
+  startTimer,
+  stopTimer,
+  timeOf,
+  timerSeconds,
+  secondsByDay,
+  MIN_SESSION,
+  MAX_SESSION,
   draw,
   drawCandidates,
   DRAW_CHANCES,
@@ -897,6 +905,83 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(JSON.stringify(broken.log) === JSON.stringify([{ date: '2027-01-01', bookId: 'b', pages: 3 }, { date: '2027-01-02', bookId: 'a', pages: 15 }]), 'el diario se limpia, se junta y se ordena');
   ok(parseLibrary({ owner: 'Ana', books: [] }).log.length === 0, 'las copias antiguas, sin diario, se cargan');
   ok(readingYears(parseLibrary({ owner: 'A', books: [], log: [{ date: '2025-05-05', bookId: 'x', pages: 3 }] }), at('2027-01-01T12:00:00')).includes(2025), 'los años con diario salen en las estadísticas');
+}
+
+// --- Cronómetro de lectura ---
+{
+  const at = (iso: string) => new Date(iso);
+  let r = emptyLibrary('Ana');
+  r = addBook(r, { title: 'Uno', pages: 300 }).library;
+  r = addBook(r, { title: 'Dos', pages: 200 }).library;
+  r = addBook(r, { title: 'Tres' }).library;
+  const [, dos, uno] = r.books;
+  throws(() => startTimer(r, uno.id), 'el cronómetro solo va con libros en lectura');
+  r = start(r, uno.id, at('2027-05-01T09:00:00')).library;
+  r = start(r, dos.id, at('2027-05-01T09:00:00')).library;
+
+  r = startTimer(r, uno.id, at('2027-05-01T10:00:00'));
+  ok(r.timer?.bookId === uno.id && timerSeconds(r.timer, at('2027-05-01T10:01:30')) === 90, 'el cronómetro cuenta desde que se le da al play');
+  ok(startTimer(r, uno.id, at('2027-05-01T10:30:00')) === r, 'darle otra vez al play del mismo libro no lo reinicia');
+  // Cambiar de libro para el de antes y lo apunta.
+  r = startTimer(r, dos.id, at('2027-05-01T10:45:00'));
+  ok(r.timer?.bookId === dos.id && timeOf(r, uno.id) === 45 * 60, 'poner el de otro libro para el anterior y apunta su tiempo');
+  ok(pagesByDay(r).get('2027-05-01') === 0, 'un día solo con cronómetro sale con 0 páginas');
+  ok(streak(r, at('2027-05-01T20:00:00')).today, 'y cuenta para la racha');
+  r = stopTimer(r, at('2027-05-01T10:45:30'));
+  ok(r.timer === null && timeOf(r, dos.id) === 0, 'menos de un minuto no se apunta');
+
+  // Pasada la medianoche, el tiempo se reparte entre los dos días.
+  r = startTimer(r, dos.id, at('2027-05-01T23:30:00'));
+  r = stopTimer(r, at('2027-05-02T00:20:00'));
+  ok(secondsByDay(r).get('2027-05-01') === 45 * 60 + 30 * 60 && secondsByDay(r).get('2027-05-02') === 20 * 60, 'el tiempo se reparte entre días');
+  ok(timeOf(r, dos.id) === 50 * 60, 'y se suma en el libro');
+
+  // Si se olvidó pararlo: se apunta lo que se diga, y nunca más del tope.
+  r = startTimer(r, uno.id, at('2027-05-03T08:00:00'));
+  const forgot = stopTimer(r, at('2027-05-04T08:00:00'));
+  ok(timeOf(forgot, uno.id) === 45 * 60 + MAX_SESSION, 'una sesión olvidada no pasa del tope');
+  ok(timeOf(stopTimer(r, at('2027-05-04T08:00:00'), 30 * 60), uno.id) === 75 * 60, 'se puede apuntar el tiempo de verdad');
+  ok(timeOf(stopTimer(r, at('2027-05-04T08:00:00'), 0), uno.id) === 45 * 60, 'o no apuntar nada');
+  ok(MIN_SESSION === 60, 'la sesión mínima es un minuto');
+
+  // Páginas y tiempo el mismo día van en la misma entrada.
+  r = stopTimer(r, at('2027-05-03T08:40:00'));
+  r = advance(r, uno.id, 30, undefined, at('2027-05-03T09:00:00'));
+  const may3 = r.log.filter((e) => e.date === '2027-05-03');
+  ok(may3.length === 1 && may3[0].pages === 30 && may3[0].seconds === 40 * 60, 'páginas y tiempo del mismo día se juntan');
+  r = setProgress(r, uno.id, 0, undefined, at('2027-05-03T09:10:00'));
+  ok(r.log.some((e) => e.date === '2027-05-03' && e.pages === 0 && e.seconds === 40 * 60), 'quitar las páginas no borra el tiempo');
+
+  // Terminar con el cronómetro en marcha lo para y apunta el rato.
+  r = startTimer(r, dos.id, at('2027-05-05T18:00:00'));
+  r = finish(r, dos.id, 'terminado', {}, at('2027-05-05T18:30:00'));
+  ok(r.timer === null && timeOf(r, dos.id) === 80 * 60, 'terminar el libro para su cronómetro');
+  ok(!r.log.some((e) => e.bookId === dos.id && e.pages > 0), 'si solo usaste el cronómetro, terminarlo no mete el libro entero en un día');
+
+  // Quitar el libro o devolverlo a la ruleta no deja el cronómetro colgado.
+  r = startTimer(r, uno.id, at('2027-05-06T10:00:00'));
+  ok(removeBook(r, uno.id).timer === null, 'quitar el libro para su cronómetro');
+  const d = draw(addBook(stopTimer(r, at('2027-05-06T10:30:00')), { title: 'Cuatro' }).library, [], () => 0, at('2027-05-06T11:00:00'));
+  const redrawn = redraw(startTimer(d.library, d.book.id, at('2027-05-06T11:00:00')), [], () => 0, at('2027-05-06T11:05:00'));
+  ok(redrawn.library.timer === null && timeOf(redrawn.library, d.book.id) === 0, 'otra oportunidad descarta el cronómetro del rechazado');
+
+  r = stopTimer(r, at('2027-05-06T10:30:00'));
+
+  // Horas en las estadísticas y en las copias.
+  ok(yearStats(r, 2027, 4).secondsRead === r.log.reduce((n, e) => n + (e.seconds ?? 0), 0), 'horas leídas del mes');
+  // (Con la hora de verdad: un cronómetro que empieza en el futuro se descarta al importar.)
+  r = startTimer(r, uno.id, new Date());
+  ok(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(r)))) === JSON.stringify(r), 'exportar e importar con tiempo y cronómetro en marcha');
+  const bad = parseLibrary({
+    owner: 'Ana',
+    books: [{ id: 'a', title: 'A', status: 'pendiente' }, { id: 'b', title: 'B', status: 'leyendo', via: 'raro' }],
+    timer: { bookId: 'a', since: '2027-01-01T00:00:00Z' },
+    log: [{ date: '2027-01-01', bookId: 'b', pages: 0, seconds: 120 }, { date: '2027-01-01', bookId: 'b', seconds: -5 }, { date: '2027-01-02', bookId: 'b', pages: 0, seconds: 0 }],
+  });
+  ok(bad.timer === null, 'el cronómetro de un libro que no se lee se descarta');
+  ok(bad.books[1].via === 'ruleta' && bad.books[0].via === null, 'sin saber de dónde salió, una lectura cuenta como de la ruleta');
+  ok(JSON.stringify(bad.log) === JSON.stringify([{ date: '2027-01-01', bookId: 'b', pages: 0, seconds: 120 }]), 'el tiempo del diario se limpia');
+  ok(parseLibrary({ owner: 'A', books: [{ id: 'b', title: 'B', status: 'leyendo' }], timer: { bookId: 'b', since: '2999-01-01T00:00:00Z' } }).timer === null, 'un cronómetro del futuro se descarta');
 }
 
 if (failures) {

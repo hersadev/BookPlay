@@ -55,3 +55,22 @@ export function fromDateInput(value: string): Date {
   const [y, m, d] = value.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1, 12);
 }
+
+/** Tiempo leído en corto: «menos de 1 min», «45 min», «3 h 20 min», «12 h». */
+export function formatDuration(seconds: number): string {
+  const min = Math.floor(seconds / 60);
+  if (min < 1) return 'menos de 1 min';
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/** El cronómetro en marcha: «4:05», «1:02:03». */
+export function clock(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
+}

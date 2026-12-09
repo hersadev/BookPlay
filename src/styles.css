@@ -753,6 +753,75 @@ p {
   background: var(--second-mid);
 }
 
+/* ---------- Cronómetro ---------- */
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0.2rem 0;
+}
+
+.timer-btn {
+  flex: none;
+  width: 2.7rem;
+  height: 2.7rem;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent) 55%, var(--accent-deep));
+  box-shadow: 0 6px 14px -6px rgb(var(--accent-rgb) / 0.7);
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.timer-btn:hover {
+  transform: scale(1.06);
+}
+
+.timer-btn:focus-visible {
+  outline: 3px solid var(--second);
+  outline-offset: 2px;
+}
+
+.timer-btn span {
+  translate: 1px 0;
+}
+
+.timer.is-running .timer-btn {
+  background: var(--ink);
+  color: var(--on-ink);
+  animation: timer-pulse 2s ease-in-out infinite;
+}
+
+.timer.is-running .timer-btn span {
+  translate: 0;
+  font-size: 0.8rem;
+  letter-spacing: -0.1em;
+}
+
+@keyframes timer-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.45); }
+  50% { box-shadow: 0 0 0 8px rgb(var(--accent-rgb) / 0); }
+}
+
+.timer-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.timer-clock {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
 /* ---------- Resumen y filtros ---------- */
 .stats {
   list-style: none;
@@ -3838,7 +3907,8 @@ p {
 
   .hero .progress,
   .hero .progress-form,
-  .hero .streak-badge {
+  .hero .streak-badge,
+  .hero .timer {
     align-self: center;
     justify-content: center;
   }

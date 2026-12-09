@@ -87,14 +87,29 @@ export interface Library {
   wishes: Wish[];
   /** Diario de lectura: lo que se avanzó cada día, de lo más antiguo a lo más reciente. */
   log: ReadingDay[];
+  /** Cronómetro en marcha, si lo hay: solo uno a la vez. */
+  timer: Timer | null;
 }
 
-/** Páginas leídas de un libro en un día. Con esto se cuentan las rachas y las páginas de cada mes. */
+/** El cronómetro de lectura de un libro, desde que se le dio al play. */
+export interface Timer {
+  bookId: string;
+  /** Fecha en ISO. */
+  since: string;
+}
+
+/**
+ * Lo leído de un libro en un día: páginas y tiempo con el cronómetro. Con esto se cuentan las
+ * rachas, las páginas y horas de cada mes y el calendario de lecturas.
+ */
 export interface ReadingDay {
   /** Día en hora local, «2026-12-09». */
   date: string;
   bookId: string;
+  /** Puede ser 0 si ese día solo se usó el cronómetro. */
   pages: number;
+  /** Segundos con el cronómetro en marcha; no se guarda si es 0. */
+  seconds?: number;
 }
 
 export interface Review {

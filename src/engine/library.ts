@@ -5,7 +5,7 @@
  * Hasta que el de la ruleta no se marca como terminado o abandonado no se gira otra vez; los
  * que eliges tú se empiezan cuando quieras. Cada libro en lectura recuerda de dónde salió.
  */
-import type { Book, Library, Loan, Outcome, ReadingDay, Review, Series, Status, Trato, Via, Wish } from '../types';
+import type { Book, Library, Loan, Outcome, ReadingDay, Review, Series, Status, Timer, Trato, Via, Wish } from '../types';
 import { normalizeIsbn } from './isbn';
 
 export class LibraryError extends Error {}
@@ -96,7 +96,7 @@ export function segun<T>(trato: Trato | null, forms: Record<Trato, T>): T {
 export function emptyLibrary(owner: string, trato: Trato | null = null): Library {
   const name = cleanName(owner);
   if (!name) throw new LibraryError('Dime cómo te llamas para ponerle nombre a tu biblioteca.');
-  return { version: 1, owner: name, trato: cleanTrato(trato), books: [], goals: {}, wishes: [], log: [] };
+  return { version: 1, owner: name, trato: cleanTrato(trato), books: [], goals: {}, wishes: [], log: [], timer: null };
 }
 
 /** Cambia el nombre y, si se da, el trato. */
@@ -531,7 +531,7 @@ export function setGoal(lib: Library, year: number, books: number | null): Libra
 
 export function removeBook(lib: Library, id: string): Library {
   getBook(lib, id);
-  return { ...lib, books: lib.books.filter((b) => b.id !== id) };
+  return { ...lib, books: lib.books.filter((b) => b.id !== id), timer: lib.timer?.bookId === id ? null : lib.timer };
 }
 
 export const VIAS: Via[] = ['ruleta', 'elegido'];
@@ -665,7 +665,9 @@ export function redraw(
   const reading = drawnBook(lib);
   if (!reading) throw new LibraryError('No hay ningún libro sorteado que cambiar.');
   const back: Book = { ...reading, status: 'pendiente', startedAt: null, endedAt: null, via: null };
-  return draw(replace(lib, back), [...excluded, reading.id], rand, now, weighted);
+  // Acaba de salir: si se le dio al cronómetro, ese rato no era de lectura.
+  const rest = lib.timer?.bookId === reading.id ? { ...lib, timer: null } : lib;
+  return draw(replace(rest, back), [...excluded, reading.id], rand, now, weighted);
 }
 
 /** Cierra la lectura en curso. La puntuación y las notas son opcionales. */
@@ -673,11 +675,13 @@ export function finish(lib: Library, id: string, outcome: Outcome, review: Parti
   const book = getBook(lib, id);
   if (book.status !== 'leyendo') throw new LibraryError('Solo se puede cerrar un libro que estés leyendo.');
   const closed = close(book, outcome, review, now);
-  // Si ibas apuntando lo que leías, las páginas que faltaban se cuentan como leídas hoy.
+  // Si el cronómetro de este libro iba en marcha, se para y se apunta ese rato.
+  const timed = lib.timer?.bookId === id ? stopTimer(lib, now) : lib;
+  // Si ibas apuntando las páginas, las que faltaban se cuentan como leídas hoy.
   // Si no, no: sería meter el libro entero en un solo día.
-  const tracked = lib.log.some((e) => e.bookId === id);
+  const tracked = lib.log.some((e) => e.bookId === id && e.pages > 0);
   const rest = tracked ? (closed.currentPage ?? 0) - (book.currentPage ?? 0) : 0;
-  return { ...replace(lib, closed), log: logPages(lib.log, id, rest, dayKey(now)) };
+  return { ...replace(timed, closed), log: logPages(timed.log, id, rest, dayKey(now)) };
 }
 
 /** Para libros que ya había leído antes: pasan de «por leer» a terminado sin sorteo. */
@@ -733,20 +737,67 @@ export function shiftDay(key: string, n: number): string {
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const byDate = (a: ReadingDay, b: ReadingDay) => a.date.localeCompare(b.date);
 
-/** Suma (o resta, al corregir) páginas de un libro en un día. Un día nunca se queda en negativo. */
-function logPages(log: ReadingDay[], bookId: string, delta: number, date: string): ReadingDay[] {
-  if (!delta) return log;
+/** Segundos que caben en un día del diario. */
+const DAY_SECONDS = 86_400;
+
+const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max);
+
+/** Una entrada del diario; los segundos solo se escriben si los hay (así las copias no cambian). */
+const entry = (date: string, bookId: string, pages: number, seconds: number): ReadingDay =>
+  seconds ? { date, bookId, pages, seconds } : { date, bookId, pages };
+
+/**
+ * Suma (o resta, al corregir) páginas y segundos de un libro en un día. Nada se queda en
+ * negativo, y un día sin páginas ni tiempo sale del diario.
+ */
+function logEntry(log: ReadingDay[], bookId: string, date: string, pages: number, seconds = 0): ReadingDay[] {
+  if (!pages && !seconds) return log;
   const i = log.findIndex((e) => e.date === date && e.bookId === bookId);
-  if (i < 0) return delta > 0 ? [...log, { date, bookId, pages: Math.min(delta, MAX_PAGES) }].sort(byDate) : log;
-  const pages = Math.min(log[i].pages + delta, MAX_PAGES);
-  return pages > 0 ? log.map((e, j) => (j === i ? { ...e, pages } : e)) : log.filter((_, j) => j !== i);
+  const old = i < 0 ? { pages: 0, seconds: 0 } : { pages: log[i].pages, seconds: log[i].seconds ?? 0 };
+  const p = clamp(old.pages + pages, MAX_PAGES);
+  const sec = clamp(old.seconds + seconds, DAY_SECONDS);
+  if (i < 0) return p || sec ? [...log, entry(date, bookId, p, sec)].sort(byDate) : log;
+  return p || sec ? log.map((e, j) => (j === i ? entry(date, bookId, p, sec) : e)) : log.filter((_, j) => j !== i);
 }
 
-/** Páginas leídas cada día (de todos los libros juntos). */
+const logPages = (log: ReadingDay[], bookId: string, delta: number, date: string) => logEntry(log, bookId, date, delta);
+
+/** Apunta `seconds` de lectura desde `from`, repartidos entre los días que abarquen (si se pasó la medianoche). */
+function logTime(log: ReadingDay[], bookId: string, from: Date, seconds: number): ReadingDay[] {
+  let next = log;
+  let at = from.getTime();
+  let left = seconds;
+  while (left > 0) {
+    const d = new Date(at);
+    const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+    const piece = Math.min(left, Math.max(1, Math.ceil((midnight - at) / 1000)));
+    next = logEntry(next, bookId, dayKey(d), 0, piece);
+    left -= piece;
+    at += piece * 1000;
+  }
+  return next;
+}
+
+/**
+ * Páginas leídas cada día (de todos los libros juntos). Un día en el que solo se usó el
+ * cronómetro sale con 0 páginas: también es un día de lectura y cuenta para la racha.
+ */
 export function pagesByDay(lib: Library): Map<string, number> {
   const days = new Map<string, number>();
   for (const e of lib.log) days.set(e.date, (days.get(e.date) ?? 0) + e.pages);
   return days;
+}
+
+/** Segundos leídos cada día con el cronómetro (de todos los libros juntos). */
+export function secondsByDay(lib: Library): Map<string, number> {
+  const days = new Map<string, number>();
+  for (const e of lib.log) if (e.seconds) days.set(e.date, (days.get(e.date) ?? 0) + e.seconds);
+  return days;
+}
+
+/** Segundos que has leído un libro con el cronómetro (sin contar el que está en marcha). */
+export function timeOf(lib: Library, bookId: string): number {
+  return lib.log.reduce((n, e) => (e.bookId === bookId ? n + (e.seconds ?? 0) : n), 0);
 }
 
 /** Páginas leídas de un libro en un día. */
@@ -763,6 +814,7 @@ export interface Streak {
   today: boolean;
 }
 
+/** Cuentan los días con páginas apuntadas o con tiempo de cronómetro. */
 export function streak(lib: Library, now = new Date()): Streak {
   const today = dayKey(now);
   const days = [...pagesByDay(lib).keys()].filter((d) => d <= today).sort();
@@ -786,14 +838,66 @@ function parseLog(data: unknown): ReadingDay[] {
     const r = item as Record<string, unknown>;
     const date = typeof r.date === 'string' && DAY_RE.test(r.date) && dayKey(fromDayKey(r.date)) === r.date ? r.date : null;
     const bookId = typeof r.bookId === 'string' && r.bookId ? r.bookId : null;
-    const pages = cleanPages(r.pages);
-    if (!date || !bookId || !pages) continue;
+    const pages = cleanPages(r.pages) ?? 0;
+    const seconds = cleanSeconds(r.seconds);
+    if (!date || !bookId || (!pages && !seconds)) continue;
     const k = `${date} ${bookId}`;
     const e = merged.get(k);
-    if (e) e.pages = Math.min(e.pages + pages, MAX_PAGES);
-    else merged.set(k, { date, bookId, pages });
+    merged.set(k, e ? entry(date, bookId, clamp(e.pages + pages, MAX_PAGES), clamp((e.seconds ?? 0) + seconds, DAY_SECONDS)) : entry(date, bookId, pages, seconds));
   }
   return [...merged.values()].sort(byDate);
+}
+
+function cleanSeconds(s: unknown): number {
+  return typeof s === 'number' && Number.isInteger(s) && s > 0 && s <= DAY_SECONDS ? s : 0;
+}
+
+// ---------- Cronómetro ----------
+
+/** Una sesión más corta no se apunta: sería un toque sin querer. */
+export const MIN_SESSION = 60;
+/** Ni se apunta más de esto de una vez: si se olvidó pararlo, no cuenta un día entero. */
+export const MAX_SESSION = 12 * 3600;
+
+/** Segundos que lleva en marcha el cronómetro. */
+export function timerSeconds(timer: Timer | null, now = new Date()): number {
+  if (!timer) return 0;
+  return Math.max(0, Math.floor((now.getTime() - Date.parse(timer.since)) / 1000));
+}
+
+/**
+ * Pone en marcha el cronómetro de un libro que estás leyendo. Solo hay uno: si iba el de
+ * otro libro, se para y se apunta lo que llevaba.
+ */
+export function startTimer(lib: Library, id: string, now = new Date()): Library {
+  const book = getBook(lib, id);
+  if (book.status !== 'leyendo') throw new LibraryError('Solo se cuenta el tiempo de un libro que estés leyendo.');
+  if (lib.timer?.bookId === id) return lib;
+  const settled = stopTimer(lib, now);
+  return { ...settled, timer: { bookId: id, since: now.toISOString() } };
+}
+
+/**
+ * Para el cronómetro y apunta el tiempo en el diario (repartido entre días si pasó la
+ * medianoche). Con `seconds` se apunta otra cantidad, por si se olvidó pararlo; con 0, nada.
+ * Menos de un minuto no se apunta, y nunca más de MAX_SESSION.
+ */
+export function stopTimer(lib: Library, now = new Date(), seconds?: number): Library {
+  const timer = lib.timer;
+  if (!timer) return lib;
+  const total = Math.min(MAX_SESSION, Math.max(0, Math.floor(seconds ?? timerSeconds(timer, now))));
+  const rest = { ...lib, timer: null };
+  if (total < MIN_SESSION || !lib.books.some((b) => b.id === timer.bookId)) return rest;
+  return { ...rest, log: logTime(lib.log, timer.bookId, new Date(timer.since), total) };
+}
+
+function parseTimer(t: unknown, books: Book[], now = new Date()): Timer | null {
+  if (!t || typeof t !== 'object') return null;
+  const r = t as Record<string, unknown>;
+  const since = typeof r.since === 'string' ? Date.parse(r.since) : NaN;
+  const reading = books.some((b) => b.id === r.bookId && b.status === 'leyendo');
+  // Un minuto de margen por si el reloj de otro dispositivo va algo adelantado.
+  return reading && Number.isFinite(since) && since <= now.getTime() + 60_000 ? { bookId: r.bookId as string, since: r.since as string } : null;
 }
 
 // ---------- Préstamos ----------
@@ -951,8 +1055,10 @@ export interface YearStats {
   withoutPages: number;
   /** Páginas apuntadas en el diario (lo que avanzaste de verdad en el periodo). */
   pagesRead: number;
-  /** Días en los que apuntaste páginas. */
+  /** Días en los que apuntaste páginas o usaste el cronómetro. */
   readingDays: number;
+  /** Segundos leídos con el cronómetro en el periodo. */
+  secondsRead: number;
   average: number | null;
   /** Los autores de los que más has terminado (con al menos dos libros si hay de dónde elegir). */
   authors: AuthorCount[];
@@ -1008,6 +1114,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
   const pagesPerMonth = Array<number>(12).fill(0);
   const days = new Set<string>();
   let pagesRead = 0;
+  let secondsRead = 0;
   const prefix = `${year}-`;
   for (const e of lib.log) {
     if (!e.date.startsWith(prefix)) continue;
@@ -1015,6 +1122,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
     pagesPerMonth[m] += e.pages;
     if (month !== null && m !== month) continue;
     pagesRead += e.pages;
+    secondsRead += e.seconds ?? 0;
     days.add(e.date);
   }
 
@@ -1049,6 +1157,7 @@ export function yearStats(lib: Library, year: number, month: number | null = nul
     withoutPages,
     pagesRead,
     readingDays: days.size,
+    secondsRead,
     average: rated ? Math.round((sum / rated) * 10) / 10 : null,
     authors: (repeated.length ? repeated : ranked).slice(0, 3),
     genres,
@@ -1278,6 +1387,7 @@ export function parseLibrary(data: unknown): Library {
     goals: cleanGoals(raw.goals),
     wishes: parseWishes(raw.wishes, seen),
     log: parseLog(raw.log),
+    timer: parseTimer(raw.timer, books),
   };
 }
 

@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { daysSince, type BookPatch } from '../engine/library';
-import type { Book, Outcome } from '../types';
+import type { Book, Outcome, Timer } from '../types';
 import { formatIsbn } from '../engine/isbn';
 import { BookFacts, factsOf, readFacts } from './BookFacts';
 import { Cover } from './Cover';
 import { FillButton } from './FillButton';
 import { CoverButtons, CoverPicker, type CoverPickerHandle } from './CoverPicker';
-import { formatDate, formatTomo, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
+import { formatDate, formatDuration, formatTomo, fromDateInput, lentFor, LONG_LOAN_DAYS, readingFor, STATUS_LABEL, todayInput } from './format';
 import { Modal } from './Modal';
 import { Quotes } from './Quotes';
 import { readSeries, sameSeriesDraft, SeriesFields, seriesDraftOf } from './SeriesFields';
 import { ReadingProgress, type ProgressInput } from './ReadingProgress';
+import { ReadingTimer } from './ReadingTimer';
 import { Stars } from './Stars';
 import { GenreField } from './GenreField';
 import { TagInput } from './TagInput';
@@ -23,6 +24,14 @@ interface Props {
   onMarkRead: () => void;
   /** Empezar a leerlo ya, sin sorteo (aunque se estén leyendo otros). */
   onStart: () => void;
+  /** El cronómetro en marcha, sea del libro que sea. */
+  timer: Timer | null;
+  /** Segundos leídos de este libro con el cronómetro. */
+  timeRead: number;
+  /** Título del libro cuyo cronómetro va, si es otro. */
+  timerOther?: string;
+  onTimerStart: () => void;
+  onTimerStop: () => void;
   onBackToPending: () => void;
   onProgress: (input: ProgressInput) => boolean;
   /** Páginas de este libro apuntadas hoy. */
@@ -53,6 +62,11 @@ export function BookDetail({
   onFinish,
   onMarkRead,
   onStart,
+  timer,
+  timeRead,
+  timerOther,
+  onTimerStart,
+  onTimerStop,
   onBackToPending,
   onProgress,
   readToday,
@@ -131,8 +145,10 @@ export function BookDetail({
                 {readingFor(book.startedAt)}
               </p>
               <ReadingProgress book={book} today={readToday} onSave={onProgress} />
+              <ReadingTimer timer={timer?.bookId === book.id ? timer : null} total={timeRead} otherRunning={timerOther} onStart={onTimerStart} onStop={onTimerStop} />
             </>
           )}
+          {book.status !== 'leyendo' && timeRead > 0 && <p className="muted">⏱ Lo leíste durante {formatDuration(timeRead)}.</p>}
           {book.status === 'abandonado' && book.currentPage !== null && <p className="muted">Lo dejaste en la página {book.currentPage.toLocaleString('es-ES')}.</p>}
           {closed && (
             <p className="muted">
