@@ -109,6 +109,13 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   instalarla; también está en el menú ⋯.
 - **Copia de seguridad.** Los datos se guardan en el navegador (`localStorage`). Desde el menú ⋯
   puedes exportarlos a un JSON e importarlos en otro dispositivo.
+- **Importar de Goodreads o de un CSV.** «📥 Importar de Goodreads o CSV» (menú ⋯) lee la
+  exportación de Goodreads (*My Books → Import and export*) o una hoja de cálculo propia con
+  columnas como Título, Autor, ISBN, Páginas, Estado, Puntuación, Fecha de lectura, Saga o
+  Etiquetas, en español o en inglés y con comas o punto y coma. Antes de importar enseña cuántos
+  entran de cada estado; los «Quiero leer» van a la estantería o a los deseos, como elijas. No
+  repite los libros que ya tienes, saca la saga del título de Goodreads, pone la portada de Open
+  Library por el ISBN y cada lectura cuenta en las estadísticas de su año.
 
 ## Desarrollo
 

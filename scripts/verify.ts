@@ -6,6 +6,7 @@
  *     pero los elegidos a mano se empiezan cuando se quiera (varios a la vez)
  *   - el cronómetro de lectura: tiempo por libro y por día, también pasada la medianoche
  *   - la velocidad de lectura y el tiempo que falta para terminar un libro
+ *   - importar desde Goodreads o un CSV propio
  *   - las curiosidades de Wikipedia: qué artículo se elige y qué frases se sacan
  *   - otra oportunidad: el sorteado vuelve a «por leer» y sale otro distinto
  *   - puntuación y notas opcionales al cerrar
@@ -98,6 +99,7 @@ import {
   readingSpeed,
   speedOf,
 } from '../src/engine/library';
+import { importBooks, parseCsv, parseImportDate, readBooksCsv, splitSeriesTitle } from '../src/engine/csvImport';
 import { formatIsbn, isbn10to13, looksLikeIsbn, normalizeIsbn } from '../src/engine/isbn';
 import { cleanSynopsis, cleanYear, MAX_PHOTO, MAX_SYNOPSIS } from '../src/engine/library';
 import { CHEERS, cheerFor, partySize, say } from '../src/engine/cheers';
@@ -1050,6 +1052,68 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(pace(r, r.books.find((b) => b.id === lento.id)!)?.pagesPerHour === 20, 'cada libro va a su ritmo');
   ok(speedOf(r)?.pagesPerHour === Math.round((50 / 5400) * 3600), 'la media junta todos los libros');
   ok(yearStats(r, 2027).speed?.pagesPerHour === 33 && yearStats(r, 2027, 1).speed === null, 'la velocidad del año y de un mes sin datos');
+}
+
+
+// --- Importar desde Goodreads o un CSV ---
+{
+  const now = new Date('2027-06-01T12:00:00');
+  ok(
+    JSON.stringify(parseCsv('a,b\n"uno, dos","con ""comillas"""\r\n"varias\nlíneas",x\n\n')) === JSON.stringify([['a', 'b'], ['uno, dos', 'con "comillas"'], ['varias\nlíneas', 'x']]),
+    'CSV con comas, comillas y saltos de línea dentro',
+  );
+  ok(parseCsv('﻿Título;Autor\nDune;Herbert')[1][1] === 'Herbert', 'CSV de Excel en español (punto y coma y BOM)');
+  ok(parseCsv('a\tb\n1\t2')[1][1] === '2', 'CSV con tabuladores');
+  ok(parseImportDate('2023/05/14', now)?.startsWith('2023-05-14') && parseImportDate('14/05/2023', now)?.startsWith('2023-05-14'), 'fechas de Goodreads y a la española');
+  ok(parseImportDate('31/02/2023', now) === null && parseImportDate('2030-01-01', now) === null && parseImportDate('', now) === null, 'fechas imposibles o futuras no valen');
+  const s1 = splitSeriesTitle('The Final Empire (Mistborn, #1)');
+  ok(s1.title === 'The Final Empire' && s1.series?.name === 'Mistborn' && s1.series.number === 1, 'la saga que Goodreads pone en el título');
+  ok(splitSeriesTitle('Edgedancer (The Stormlight Archive #2.5)').series?.number === 2.5 && splitSeriesTitle('Libro (sin saga)').series === null, 'tomos intermedios y paréntesis que no son saga');
+
+  const goodreads = [
+    'Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Average Rating,Publisher,Binding,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes,Read Count,Owned Copies',
+    '1,"The Final Empire (Mistborn, #1)",Brandon Sanderson,"Sanderson, Brandon",,"=""0765311786""","=""9780765311788""",5,4.46,Tor,Hardcover,541,2006,2006,2023/05/14,2023/01/02,"fantasy, favorites","fantasy (#1)",read,Genial.<br/>De lo mejor,,,1,0',
+    '2,Dune,Frank Herbert,"Herbert, Frank",,"=""""","=""""",0,4.25,Ace,Paperback,,1990,1965,,2024/02/01,currently-reading,,currently-reading,,,,0,0',
+    '3,Rebeca,Daphne du Maurier,"du Maurier, Daphne",,"=""""","=""""",0,4.2,,,400,,1938,,2024/03/01,to-read,,to-read,,,,0,0',
+    '4,El túnel,Ernesto Sabato,,,,,2,3.9,,,160,,1948,2022/08/01,2022/07/01,dnf,,read,,,Muy oscuro,1,0',
+  ].join('\n');
+  const gr = readBooksCsv(goodreads, now);
+  ok(gr.source === 'goodreads' && gr.rows.length === 4 && gr.skipped === 0, 'se reconoce la exportación de Goodreads');
+  const [mist, dune, rebeca, tunel] = gr.rows;
+  ok(mist.title === 'The Final Empire' && mist.series?.name === 'Mistborn' && mist.isbn === '9780765311788', 'título sin la saga y el ISBN sin el «=""»');
+  ok(mist.status === 'terminado' && mist.rating === 5 && mist.endedAt?.startsWith('2023-05-14') && mist.pages === 541 && mist.year === 2006, 'leído, con nota, fecha, páginas y año');
+  ok(mist.tags.join() === 'Fantasy,Favorites' && mist.notes === 'Genial.\nDe lo mejor', 'estanterías como etiquetas y reseña sin HTML');
+  ok(dune.status === 'leyendo' && dune.rating === null && dune.year === 1965 && dune.tags.length === 0, 'leyendo, con el año de la obra original');
+  ok(rebeca.status === 'pendiente' && rebeca.toRead, '«to-read» es un «Quiero leer»');
+  ok(tunel.status === 'abandonado' && tunel.notes === 'Muy oscuro' && tunel.rating === 2, 'la estantería «dnf» es un abandonado, con sus notas privadas');
+
+  let lib = emptyLibrary('Ana');
+  lib = addBook(lib, { title: 'Dune', author: 'Frank Herbert' }).library;
+  const res = importBooks(lib, gr.rows, { toRead: 'deseos' }, now);
+  ok(res.repeated === 1 && res.added.terminado === 1 && res.added.abandonado === 1 && res.wishes === 1 && res.added.pendiente === 0, 'no repite los que ya tienes y los «Quiero leer» van a deseos');
+  const m = res.library.books.find((b) => b.title === 'The Final Empire')!;
+  ok(m.cover === 'https://covers.openlibrary.org/b/isbn/9780765311788-L.jpg?default=false' && m.series?.number === 1 && m.addedAt.startsWith('2023-01-02'), 'portada por ISBN, saga y fecha de alta');
+  ok(res.library.wishes[0]?.title === 'Rebeca', 'el deseo, en la lista de deseos');
+  ok(yearStats(res.library, 2023).finished.length === 1 && yearStats(res.library, 2027).finished.length === 0, 'cada lectura cuenta en su año, no en el de la importación');
+  const shelf = importBooks(emptyLibrary('Ana'), gr.rows, { toRead: 'estanteria' }, now);
+  ok(shelf.added.pendiente === 1 && shelf.added.leyendo === 1 && shelf.wishes === 0, 'o a la estantería, por leer');
+  const reading = shelf.library.books.find((b) => b.title === 'Dune')!;
+  ok(reading.via === 'elegido' && reading.startedAt !== null && drawnBook(shelf.library) === undefined, 'lo que lees entra como elegido, sin ocupar la ruleta');
+  ok(importBooks(res.library, gr.rows, { toRead: 'deseos' }, now).repeated === 4, 'importar dos veces no duplica nada');
+  ok(parseLibrary(JSON.parse(JSON.stringify(res.library))).books.length === res.library.books.length, 'lo importado pasa la validación de las copias');
+
+  // Una hoja propia, en español.
+  const mine = readBooksCsv(
+    'Título;Autor;Páginas;Estado;Nota;Saga;Tomo;Género;Fecha de lectura\nNiebla;Unamuno;220;Leído;4;;;Novela;03/02/2021\n;Sin título;;;;;;;\nEl nombre del viento;Patrick Rothfuss;880;por leer;;Crónica del asesino de reyes;1;Fantasía;\nLa sombra;;;deseo;;;;;',
+    now,
+  );
+  ok(mine.source === 'csv' && mine.rows.length === 3 && mine.skipped === 1, 'una hoja propia, saltándose las filas sin título');
+  ok(mine.rows[0].status === 'terminado' && mine.rows[0].rating === 4 && mine.rows[0].genre === 'Novela' && mine.rows[0].endedAt?.startsWith('2021-02-03'), 'columnas en español');
+  ok(mine.rows[1].series?.name === 'Crónica del asesino de reyes' && mine.rows[1].series.number === 1 && !mine.rows[1].toRead, 'saga y tomo en sus columnas; «por leer» va a la estantería');
+  ok(mine.rows[2].status === 'deseo', 'el estado «deseo»');
+  ok(readBooksCsv('Title,Date Read\nA,2020-01-01\nB,', now).rows.map((r) => r.status).join() === 'terminado,pendiente', 'sin estado: leído si tiene fecha de lectura');
+  throws(() => readBooksCsv('Autor,Páginas\nX,10', now), 'sin columna de título no se puede importar');
+  throws(() => readBooksCsv('Título', now), 'un CSV solo con la cabecera no importa nada');
 }
 
 // --- Curiosidades de Wikipedia ---

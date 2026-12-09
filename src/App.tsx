@@ -6,6 +6,7 @@ import { BookDetail } from './components/BookDetail';
 import { Celebration } from './components/Celebration';
 import { CuriositiesModal } from './components/CuriositiesModal';
 import { DrawModal } from './components/DrawModal';
+import { ImportModal } from './components/ImportModal';
 import { InstallModal } from './components/InstallModal';
 import { formatDuration, plural } from './components/format';
 import { NowReading } from './components/NowReading';
@@ -92,7 +93,8 @@ type Dialog =
   /** `fromDetail`: al cerrar se vuelve a la ficha del libro. */
   | { kind: 'curious'; id: string; fromDetail?: boolean }
   | { kind: 'calendar' }
-  | { kind: 'achievements' };
+  | { kind: 'achievements' }
+  | { kind: 'importCsv' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -395,6 +397,9 @@ export function App() {
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), fileInput.current?.click())}>
                     📂 Importar copia
                   </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'importCsv' }))}>
+                    📥 Importar de Goodreads o CSV
+                  </button>
                 </div>
               </>
             )}
@@ -585,6 +590,9 @@ export function App() {
               <button type="button" className="btn btn--primary btn--big" onClick={() => setDialog({ kind: 'add' })}>
                 Añadir mi primer libro
               </button>
+              <button type="button" className="btn btn--link" onClick={() => setDialog({ kind: 'importCsv' })}>
+                o tráelos de Goodreads o de un CSV
+              </button>
             </div>
           ) : books.length === 0 ? (
             <p className="empty muted">No hay libros que coincidan.</p>
@@ -774,6 +782,20 @@ export function App() {
       {dialog?.kind === 'achievements' && <AchievementsModal library={library} onClose={() => setDialog(null)} />}
 
       {dialog?.kind === 'calendar' && <ReadingCalendar library={library} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onClose={() => setDialog(null)} />}
+
+      {dialog?.kind === 'importCsv' && (
+        <ImportModal
+          library={library}
+          onClose={() => setDialog(null)}
+          onImport={({ library: next, added, wishes }) => {
+            setLibrary(next);
+            setDialog(null);
+            const books = Object.values(added).reduce((a, b) => a + b, 0);
+            const parts = [books && plural(books, 'libro nuevo en tu estantería', 'libros nuevos en tu estantería'), wishes && plural(wishes, 'deseo', 'deseos')].filter(Boolean);
+            notify(`Importados: ${parts.join(' y ')} 📥`);
+          }}
+        />
+      )}
 
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
