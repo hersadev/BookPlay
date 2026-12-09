@@ -3321,6 +3321,33 @@ p {
   font-size: 1rem;
 }
 
+@media (max-width: 480px) {
+  /* El texto a lo ancho y los botones en fila debajo: así una cita corta no queda altísima. */
+  .quotes-list li {
+    flex-wrap: wrap;
+    padding-bottom: 0.4rem;
+  }
+
+  .quotes-list blockquote {
+    flex-basis: 100%;
+  }
+
+  .quotes-tools,
+  .quotes-list .confirm {
+    flex-direction: row;
+    margin-left: auto;
+  }
+
+  .quotes-tools .quotes-x {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .quotes-buttons .btn {
+    min-height: 44px;
+  }
+}
+
 .quotes-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -3407,6 +3434,42 @@ p {
   width: 2.3rem;
   height: 2.3rem;
   font-size: 1.05rem;
+}
+
+@media (max-width: 480px) {
+  .random-quote {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.6rem 0.85rem;
+    padding: 0.9rem;
+  }
+
+  .random-quote-cover .cover--sm {
+    width: 52px;
+  }
+
+  /* En tan pequeño no cabe el título; ya va escrito al lado. */
+  .random-quote .fake-title {
+    display: none;
+  }
+
+  .random-quote blockquote {
+    font-size: 1rem;
+    -webkit-line-clamp: 7;
+  }
+
+  .random-quote-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .random-quote-actions .btn--icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
 }
 
 /* ---------- Estadísticas ---------- */
@@ -3887,6 +3950,11 @@ p {
   box-shadow: inset 0 0 0 2px var(--line);
 }
 
+.import-preview > p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .import-counts {
   list-style: none;
   margin: 0;
@@ -4064,6 +4132,38 @@ p {
 
 .home-order-move .btn--icon:disabled {
   opacity: 0.35;
+}
+
+@media (max-width: 480px) {
+  .home-order li {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.6rem;
+  }
+
+  .home-order-text {
+    flex-basis: 100%;
+  }
+
+  .home-order-show {
+    min-height: 44px;
+  }
+
+  .home-order-move {
+    margin-left: auto;
+    gap: 0.4rem;
+  }
+
+  .home-order-move .btn--icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  /* Cinco muestras en dos columnas: algo menos de relleno para que quepa «Melocotón». */
+  .swatch {
+    gap: 0.45rem;
+    padding: 0.55rem 0.6rem;
+    min-width: 0;
+  }
 }
 
 .view-toggle {
