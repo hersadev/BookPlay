@@ -20,8 +20,10 @@
  *   - el trato (femenino, masculino o neutro) con el que habla la app
  *   - la estantería repartida en bibliotecas por saga o por autor
  *   - páginas leídas cada día, rachas de lectura, géneros y estadísticas por mes
+ *   - los logros: escalones, progreso hasta el siguiente y los recién conseguidos
  * Uso: npm run verify
  */
+import { achievements, newUnlocks } from '../src/engine/achievements';
 import {
   addBook,
   addQuote,
@@ -1026,6 +1028,36 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(book[0].title === 'Rebeca (novela)', 'para un libro gana el artículo «(novela)» con su nombre');
   ok(!book.some((h) => h.title.startsWith('Anexo')), 'los anexos no se ofrecen');
   ok(rankHits(hits, 'Daphne du Maurier')[0].title === 'Daphne du Maurier', 'para el autor gana su artículo');
+}
+
+// --- Logros ---
+{
+  const at = (iso: string) => new Date(iso);
+  let r = emptyLibrary('Ana');
+  const ach = (lib: typeof r, id: string) => achievements(lib, at('2027-06-10T12:00:00')).find((a) => a.id === id)!;
+  ok(ach(r, 'leidos').level === 0 && ach(r, 'leidos').progress === 0, 'sin libros no hay logros');
+  for (let i = 0; i < 12; i++) r = addBook(r, { title: `Libro ${i}`, author: i % 2 ? 'Ana' : 'Luis', pages: i === 0 ? 600 : 100 }).library;
+  ok(ach(r, 'anadidos').level === 2 && ach(r, 'anadidos').next?.at === 25, '12 libros añadidos: 1 y 10 conseguidos, el siguiente es 25');
+  const before = r;
+  for (const b of r.books.slice(-5)) {
+    r = start(r, b.id, at('2027-06-01T09:00:00')).library;
+    r = finish(r, b.id, 'terminado', { rating: 4 }, at('2027-06-02T09:00:00'));
+  }
+  const leidos = ach(r, 'leidos');
+  ok(leidos.level === 2 && leidos.valueText === '5 libros leídos', '5 terminados: logros de 1 y 5 libros');
+  ok(Math.abs(leidos.progress - 0) < 1e-9 && leidos.next?.at === 10, 'la barra cuenta desde el último escalón');
+  ok(ach(r, 'tochos').level === 1 && ach(r, 'paginas').value === 1000, 'un libro de 600 páginas es un tocho y las páginas suman');
+  ok(ach(r, 'autores').value === 2, 'los autores se cuentan sin repetir');
+  const fresh = newUnlocks(before, r, at('2027-06-10T12:00:00'));
+  ok(fresh.some((u) => u.text === '5 libros leídos') && !fresh.some((u) => u.text === '1 libro leído'), 'de cada familia se avisa solo del escalón más alto');
+  ok(newUnlocks(r, r).length === 0, 'sin cambios no hay logros nuevos');
+  r = setGoal(r, 2027, 5);
+  ok(ach(r, 'retos').level === 1, 'reto del año cumplido');
+  const nuevo = r.books.find((b) => b.status === 'pendiente')!;
+  r = start(r, nuevo.id, at('2027-06-03T09:00:00')).library;
+  r = startTimer(r, nuevo.id, at('2027-06-03T10:00:00'));
+  r = stopTimer(r, at('2027-06-03T11:30:00'));
+  ok(ach(r, 'horas').value === 1.5 && ach(r, 'horas').level === 1, 'hora y media con el cronómetro: logro de la primera hora');
 }
 
 if (failures) {

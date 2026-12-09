@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AchievementsModal } from './components/AchievementsModal';
 import { AddBook } from './components/AddBook';
 import { AppearanceModal } from './components/AppearanceModal';
 import { BookDetail } from './components/BookDetail';
@@ -69,6 +70,7 @@ import {
   type Grouping,
   type Sort,
 } from './engine/library';
+import { newUnlocks, type Unlock } from './engine/achievements';
 import { isMobile, persistStorage, useInstall } from './services/install';
 import { useLook } from './services/look';
 import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
@@ -88,7 +90,8 @@ type Dialog =
   | { kind: 'look' }
   /** `fromDetail`: al cerrar se vuelve a la ficha del libro. */
   | { kind: 'curious'; id: string; fromDetail?: boolean }
-  | { kind: 'calendar' };
+  | { kind: 'calendar' }
+  | { kind: 'achievements' };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -118,6 +121,9 @@ export function App() {
   const [sort, setSort] = useState<Sort>('recientes');
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  /** Logros recién conseguidos, para el aviso que lleva a la pantalla de logros. */
+  const [trophy, setTrophy] = useState<Unlock[] | null>(null);
+  const seen = useRef<Library | null>(null);
   /** Libro recién terminado que se está celebrando. */
   const [party, setParty] = useState<{ key: number; title: string; author: string; cover: string | null; rating: number | null; next: string; time: number } | null>(
     null,
@@ -131,6 +137,23 @@ export function App() {
   useEffect(() => {
     if (library && !saveLibrary(library)) notify('No se ha podido guardar en este navegador. Exporta una copia por si acaso.');
   }, [library]);
+
+  // Cada cambio de la biblioteca se compara con el anterior: si cae un logro, se avisa. Al
+  // abrir la app no, que esos ya los tenías.
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = library;
+    if (!before || !library || before === library) return;
+    const fresh = newUnlocks(before, library);
+    if (fresh.length) setTrophy(fresh);
+  }, [library]);
+
+  // Si está la fiesta de terminar un libro, el aviso espera a que acabe.
+  useEffect(() => {
+    if (!trophy || party) return;
+    const t = setTimeout(() => setTrophy(null), 5000);
+    return () => clearTimeout(t);
+  }, [trophy, party]);
 
   useEffect(() => {
     if (!toast) return;
@@ -355,6 +378,9 @@ export function App() {
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'calendar' }))}>
                     📅 Calendario de lecturas
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'achievements' }))}>
+                    🏆 Logros
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'look' }))}>
                     🎨 Colores y modo noche
@@ -742,12 +768,20 @@ export function App() {
 
       {dialog?.kind === 'curious' && find(dialog.id) && <CuriositiesModal book={find(dialog.id)!} onClose={() => setDialog(dialog.fromDetail ? { kind: 'detail', id: dialog.id } : null)} />}
 
+      {dialog?.kind === 'achievements' && <AchievementsModal library={library} onClose={() => setDialog(null)} />}
+
       {dialog?.kind === 'calendar' && <ReadingCalendar library={library} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onClose={() => setDialog(null)} />}
 
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {party && (
         <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} next={party.next} time={party.time} onDone={() => setParty(null)} />
+      )}
+
+      {trophy && !party && (
+        <button type="button" className="toast toast--trophy" role="status" onClick={() => (setTrophy(null), setDialog({ kind: 'achievements' }))}>
+          🏆 {trophy.length === 1 ? `¡Logro! ${trophy[0].icon} ${trophy[0].text}` : `¡${trophy.length} logros nuevos!`}
+        </button>
       )}
 
       {toast && (

@@ -64,6 +64,10 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
   libros que leíste (la del que más, por páginas y tiempo de cronómetro, primero y más grande;
   con más de cuatro, un +N) y una 🏁 el día que terminaste uno. Al tocar un día ves todos sus libros con lo que leíste de cada uno. Está en el menú ⋯ y
   junto a la racha.
+- **Logros.** En el menú ⋯, «🏆 Logros»: libros leídos, horas de cronómetro, páginas, libros
+  añadidos, rachas, días de lectura, retos cumplidos, tochos, autores y géneros distintos, libros
+  de la ruleta, puntuaciones y citas, cada uno con sus escalones y una barra hasta el siguiente.
+  Al conseguir uno sale un aviso que lleva a la pantalla de logros.
 - **Progreso por páginas.** En la tarjeta de cada libro que estás leyendo (o en su ficha) apuntas las
   páginas que has leído hoy (o ayer, si se te olvidó) o la página por la que vas, y ves una barra de
   progreso con el porcentaje. El total de páginas se cambia ahí mismo, por si tu edición no tiene las
