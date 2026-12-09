@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { daysSince, type BookPatch, type Pace } from '../engine/library';
+import { daysSince, progress, type BookPatch, type Pace } from '../engine/library';
 import type { Book, Outcome, Timer } from '../types';
 import { formatIsbn } from '../engine/isbn';
 import { BookFacts, factsOf, readFacts } from './BookFacts';
@@ -127,6 +127,7 @@ export function BookDetail({
       <div className="detail">
         <div className="detail-cover">
           <Cover title={title || book.title} author={author} cover={cover} className="cover--lg" />
+          {book.status === 'leyendo' && <CoverPage book={book} />}
           <CoverButtons cover={cover} onSearch={() => setNonce((n) => n + 1)} onPhoto={() => picker.current?.takePhoto()} />
         </div>
 
@@ -335,6 +336,29 @@ function LoanBox({ book, borrowers, onLend, onReturn }: Pick<Props, 'book' | 'bo
           Apuntar préstamo
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Bajo la portada de un libro que estás leyendo: la página por la que vas y el total. */
+function CoverPage({ book }: { book: Book }) {
+  const fmt = (n: number) => n.toLocaleString('es-ES');
+  const page = book.currentPage ?? 0;
+  const p = progress(book);
+  const label = book.pages ? `Vas por la página ${fmt(page)} de ${fmt(book.pages)}` : `Vas por la página ${fmt(page)}`;
+  return (
+    <div className="cover-page" role="group" aria-label={label} title={label}>
+      <span className="cover-page-label">Página</span>
+      <span className="cover-page-nums" aria-hidden="true">
+        <strong>{fmt(page)}</strong>
+        {book.pages ? <> / {fmt(book.pages)}</> : null}
+      </span>
+      {p && (
+        <span className="cover-page-bar" aria-hidden="true">
+          <span style={{ width: `${(p.page / p.pages) * 100}%` }} />
+        </span>
+      )}
+      {p && <span className="cover-page-label" aria-hidden="true">{p.percent} %</span>}
     </div>
   );
 }

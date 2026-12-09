@@ -11,6 +11,7 @@ import { InstallModal } from './components/InstallModal';
 import { formatDuration, plural } from './components/format';
 import { NowReading } from './components/NowReading';
 import type { ProgressInput } from './components/ReadingProgress';
+import { PageModal } from './components/PageModal';
 import { PickModal } from './components/PickModal';
 import { ReadingCalendar } from './components/ReadingCalendar';
 import { RandomQuote } from './components/RandomQuote';
@@ -99,7 +100,9 @@ type Dialog =
   | { kind: 'calendar' }
   | { kind: 'achievements' }
   | { kind: 'quote'; id: string; index: number; fromDetail?: boolean }
-  | { kind: 'importCsv' };
+  | { kind: 'importCsv' }
+  /** Al parar el cronómetro, se pregunta por qué página vas. */
+  | { kind: 'page'; id: string; seconds: number; fromDetail?: boolean };
 
 const BANNER_KEY = 'bookplay:install-banner-closed';
 
@@ -309,11 +312,17 @@ export function App() {
       if (!Number.isFinite(min) || min < 0) return notify('Escribe los minutos con un número.');
       seconds = Math.round(min * 60);
     }
-    const title = find(timer.bookId)?.title ?? 'el libro';
-    apply(
+    const book = find(timer.bookId);
+    const title = book?.title ?? 'el libro';
+    const counted = Math.min(seconds, MAX_SESSION);
+    const stopped = apply(
       (l) => stopTimer(l, now, seconds),
-      seconds < MIN_SESSION ? 'Menos de un minuto: no lo apunto' : `⏱ ${formatDuration(Math.min(seconds, MAX_SESSION))} leyendo «${title}»`,
+      seconds < MIN_SESSION ? 'Menos de un minuto: no lo apunto' : `⏱ ${formatDuration(counted)} leyendo «${title}»`,
     );
+    // Con la sesión apuntada, se pregunta por qué página vas para que el progreso vaya al día.
+    if (stopped && book?.status === 'leyendo' && seconds >= MIN_SESSION) {
+      setDialog({ kind: 'page', id: book.id, seconds: counted, fromDetail: dialog?.kind === 'detail' });
+    }
   };
   const borrowers = [...new Set(library.books.flatMap((b) => (b.loan ? [b.loan.to] : [])))].sort((a, b) => a.localeCompare(b, 'es'));
   const lentPending = library.books.filter((b) => b.status === 'pendiente' && b.loan).length;
@@ -835,6 +844,14 @@ export function App() {
         />
       )}
 
+      {dialog?.kind === 'page' && find(dialog.id) && (
+        <PageModal
+          book={find(dialog.id)!}
+          seconds={dialog.seconds}
+          onSave={(page, pages) => progressOf(dialog.id)({ mode: 'pagina', value: page, pages, day: 'hoy' })}
+          onClose={() => setDialog(dialog.fromDetail ? { kind: 'detail', id: dialog.id } : null)}
+        />
+      )}
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
 
       {party && (
