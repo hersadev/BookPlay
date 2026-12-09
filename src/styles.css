@@ -1784,6 +1784,18 @@ p {
   background: color-mix(in srgb, var(--ink) 12%, var(--card));
   border-radius: 14px;
   overflow: hidden;
+  position: relative;
+}
+
+/* Lupa: aparece al arrastrar una esquina, lejos del dedo, con la zona de la esquina ampliada. */
+.crop-loupe {
+  position: absolute;
+  z-index: 1;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 8px 22px -6px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.15);
+  pointer-events: none;
+  animation: pop 0.15s ease-out;
 }
 
 .crop-frame {

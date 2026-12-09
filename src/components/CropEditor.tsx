@@ -52,6 +52,12 @@ const CORNERS = [
 const GRAB = 40;
 const PREVIEW_W = 60;
 const PREVIEW_H = 90;
+/** Diámetro de la lupa en pantalla y cuánto amplía respecto a la foto tal como se ve. */
+const LOUPE = 128;
+const ZOOM = 3;
+/** Separación de la lupa con el borde del escenario y holgura alrededor del dedo. */
+const LOUPE_MARGIN = 10;
+const FINGER = 36;
 
 type Drag = { pointer: number; corner: number; from: Point; quad: Quad };
 
@@ -66,7 +72,10 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
   const [quad, setQuad] = useState<Quad>(
     () => start ?? defaultQuad(initial.width, initial.height, RATIO),
   );
-  const [fit, setFit] = useState({ w: 0, h: 0 });
+  /** Tamaño de la foto en pantalla (`w`, `h`) y del escenario que la contiene (`sw`, `sh`). */
+  const [fit, setFit] = useState({ w: 0, h: 0, sw: 0, sh: 0 });
+  /** Esquina que se está arrastrando con el dedo o el ratón: mientras tanto se ve la lupa. */
+  const [lens, setLens] = useState<number | null>(null);
   const [state, setState] = useState<{ busy: boolean; error?: string }>({
     busy: false,
   });
@@ -75,6 +84,7 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
+  const loupe = useRef<HTMLCanvasElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -103,6 +113,8 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
       setFit({
         w: Math.floor(photo.width * k),
         h: Math.floor(photo.height * k),
+        sw: el.clientWidth,
+        sh: el.clientHeight,
       });
     };
     measure();
@@ -126,6 +138,18 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
     return () => cancelAnimationFrame(id);
   }, [pixels, quad]);
 
+  /** Píxeles de la foto por cada píxel de pantalla. */
+  const unit = fit.w ? photo.width / fit.w : 1;
+
+  // La lupa se repinta con la esquina, como mucho una vez por fotograma.
+  useEffect(() => {
+    if (lens === null) return;
+    const id = requestAnimationFrame(() => {
+      if (loupe.current) drawLoupe(loupe.current, photo, quad, lens, unit);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [lens, quad, photo, unit]);
+
   useEffect(() => box.current?.focus(), []);
 
   // Escape cierra solo el editor, no el modal de debajo (que escucha en document).
@@ -138,9 +162,6 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-
-  /** Píxeles de la foto por cada píxel de pantalla. */
-  const unit = fit.w ? photo.width / fit.w : 1;
 
   const move = (next: Quad) => {
     const q = clampQuad(next, photo.width, photo.height);
@@ -172,6 +193,7 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { pointer: e.pointerId, corner, from: p, quad };
+    if (corner >= 0) setLens(corner);
   };
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
@@ -204,7 +226,9 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
   };
 
   const onUp = (e: PointerEvent<SVGSVGElement>) => {
-    if (drag.current?.pointer === e.pointerId) drag.current = null;
+    if (drag.current?.pointer !== e.pointerId) return;
+    drag.current = null;
+    setLens(null);
   };
 
   // Con el teclado: flechas para mover la esquina enfocada (con mayúsculas, más deprisa).
@@ -253,6 +277,18 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
 
   const outline = quad.map((p) => `${p.x},${p.y}`).join(" ");
   const r = 11 * unit;
+  const lensAt =
+    lens === null || !fit.w
+      ? null
+      : placeLoupe(
+          {
+            // La foto va centrada en el escenario.
+            x: (fit.sw - fit.w) / 2 + quad[lens].x / unit,
+            y: (fit.sh - fit.h) / 2 + quad[lens].y / unit,
+          },
+          fit.sw,
+          fit.sh,
+        );
 
   return createPortal(
     <div
@@ -316,6 +352,14 @@ export function CropEditor({ photo: initial, start, onCancel, onDone }: Props) {
               ))}
             </svg>
           </div>
+          {lensAt && (
+            <canvas
+              ref={loupe}
+              className="crop-loupe"
+              aria-hidden="true"
+              style={{ left: lensAt.x, top: lensAt.y, width: LOUPE, height: LOUPE }}
+            />
+          )}
         </div>
         <div className="crop-tools">
           <figure className="crop-result">
@@ -377,4 +421,122 @@ function inside(q: Quad, p: Point): boolean {
     if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) < 0) return false;
   }
   return true;
+}
+
+/**
+ * Dónde poner la lupa (esquina de arriba a la izquierda, en el escenario) para que el dedo no la
+ * tape: arriba y en el lado contrario al dedo; si aun así quedaría debajo, abajo o en el mismo lado.
+ */
+function placeLoupe(finger: Point, width: number, height: number): Point {
+  const left = LOUPE_MARGIN;
+  const right = Math.max(LOUPE_MARGIN, width - LOUPE - LOUPE_MARGIN);
+  const top = LOUPE_MARGIN;
+  const bottom = Math.max(LOUPE_MARGIN, height - LOUPE - LOUPE_MARGIN);
+  const far = finger.x < width / 2 ? right : left;
+  const near = far === right ? left : right;
+  const candidates: Point[] = [
+    { x: far, y: top },
+    { x: far, y: bottom },
+    { x: near, y: top },
+    { x: near, y: bottom },
+  ];
+  const clear = (c: Point) =>
+    finger.x < c.x - FINGER ||
+    finger.x > c.x + LOUPE + FINGER ||
+    finger.y < c.y - FINGER ||
+    finger.y > c.y + LOUPE + FINGER;
+  return candidates.find(clear) ?? candidates[0];
+}
+
+/**
+ * Pinta en la lupa la zona de la foto alrededor de la esquina `corner`, ampliada `ZOOM` veces
+ * respecto a como se ve en pantalla. La esquina queda siempre en el centro, marcada con una cruz
+ * con el centro libre para ver justo el punto. Se pinta desde la foto de trabajo, que tiene más
+ * detalle del que cabe en pantalla, así que al ampliar se ve nítida.
+ */
+function drawLoupe(
+  canvas: HTMLCanvasElement,
+  photo: HTMLCanvasElement,
+  quad: Quad,
+  corner: number,
+  unit: number,
+) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const size = Math.round(LOUPE * dpr);
+  if (canvas.width !== size) {
+    canvas.width = size;
+    canvas.height = size;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  /** Píxeles de la foto que caben de lado a lado de la lupa, y píxeles de lupa por cada uno. */
+  const span = (LOUPE / ZOOM) * unit;
+  const k = size / span;
+  const c = quad[corner];
+  const sx = c.x - span / 2;
+  const sy = c.y - span / 2;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#2b2230";
+  ctx.fillRect(0, 0, size, size);
+  // Solo el trozo que cae dentro de la foto: algunos Safari no pintan nada si el origen se sale.
+  const x0 = Math.max(0, sx);
+  const y0 = Math.max(0, sy);
+  const x1 = Math.min(photo.width, sx + span);
+  const y1 = Math.min(photo.height, sy + span);
+  ctx.imageSmoothingQuality = "high";
+  if (x1 > x0 && y1 > y0) {
+    ctx.drawImage(
+      photo,
+      x0,
+      y0,
+      x1 - x0,
+      y1 - y0,
+      (x0 - sx) * k,
+      (y0 - sy) * k,
+      (x1 - x0) * k,
+      (y1 - y0) * k,
+    );
+  }
+
+  // Lo que queda fuera del recorte, oscurecido, y los bordes, como en el editor.
+  ctx.setTransform(k, 0, 0, k, -sx * k, -sy * k);
+  const polygon = () => {
+    quad.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  };
+  ctx.beginPath();
+  ctx.rect(sx, sy, span, span);
+  polygon();
+  ctx.fillStyle = "rgb(0 0 0 / 0.35)";
+  ctx.fill("evenodd");
+  ctx.beginPath();
+  polygon();
+  ctx.lineWidth = (1.5 * dpr) / k;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+
+  // Cruz en el centro, con un hueco para no tapar el punto exacto.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const m = size / 2;
+  const gap = 4 * dpr;
+  const arm = 14 * dpr;
+  const accent = getComputedStyle(canvas).getPropertyValue("--accent").trim() || "#e84393";
+  ctx.beginPath();
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    ctx.moveTo(m + dx * gap, m + dy * gap);
+    ctx.lineTo(m + dx * arm, m + dy * arm);
+  }
+  ctx.lineCap = "round";
+  ctx.lineWidth = 4 * dpr;
+  ctx.strokeStyle = "rgb(255 255 255 / 0.9)";
+  ctx.stroke();
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = accent;
+  ctx.stroke();
 }

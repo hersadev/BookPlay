@@ -15,7 +15,8 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 - **Añadir libros con portada.** Busca en Open Library (con preferencia por ediciones en español) y,
   si hay cupo, en Google Books. Eliges la portada de tu edición o te inventa una pastel con el título.
   Si tu edición no aparece, «📷 Hazle una foto» usa una foto del libro: se recorta con forma de
-  portada y se guarda reducida (unos 20–40 KB), así que viaja dentro de las copias.
+  portada y se guarda reducida (unos 20–40 KB), así que viaja dentro de las copias. Al arrastrar
+  una esquina del recorte sale una lupa con la zona ampliada, para dejarla justo en su sitio.
   La portada de un libro que ya tienes se cambia desde su ficha: «🔎 Buscar otra portada» o
   «📷 Hacerle una foto». Si una foto antigua se guardó demasiado pequeña, la ficha avisa de que
   se ve borrosa.
