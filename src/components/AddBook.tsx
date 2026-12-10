@@ -22,6 +22,8 @@ interface Props {
   autoScan?: boolean;
   /** Para la lista de deseos: sin etiquetas, sin «ya lo he leído» y sin sorteo. */
   wish?: boolean;
+  /** Modo sencillo: sin género ni etiquetas (la saga sí, que cuenta para el sorteo). */
+  simple?: boolean;
   /** `again`: tras añadirlo, abrir el escáner para el siguiente. */
   onAdd: (book: NewBook, again: boolean) => void;
   onClose: () => void;
@@ -34,7 +36,7 @@ type Lookup =
   | { kind: 'notfound'; isbn: string }
   | { kind: 'error'; isbn: string; message: string };
 
-export function AddBook({ library, autoScan = false, wish = false, onAdd, onClose }: Props) {
+export function AddBook({ library, autoScan = false, wish = false, simple = false, onAdd, onClose }: Props) {
   const canScan = cameraAvailable();
   const [view, setView] = useState<'form' | 'scan'>(autoScan && canScan ? 'scan' : 'form');
   const [title, setTitle] = useState('');
@@ -309,8 +311,12 @@ export function AddBook({ library, autoScan = false, wish = false, onAdd, onClos
         ) : (
           <>
             <SeriesFields value={series} onChange={setSeries} suggestions={allSeries(library)} />
-            <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions(library)} />
-            <TagInput value={tags} onChange={setTags} suggestions={allTags(library).map((t) => t.tag)} />
+            {!simple && (
+              <>
+                <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions(library)} />
+                <TagInput value={tags} onChange={setTags} suggestions={allTags(library).map((t) => t.tag)} />
+              </>
+            )}
 
             <fieldset className="segmented">
               <legend>¿Lo has leído ya?</legend>

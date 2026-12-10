@@ -8,6 +8,13 @@ coloca en tu estantería. Cuando no sabes qué leer, el azar elige por ti.
 ## Qué hace
 
 - **Tu biblioteca, con tu nombre.** La primera vez te pregunta cómo te llamas y monta «La biblioteca de…».
+- **Modo sencillo.** Para quien solo quiere apuntar sus libros y que el azar elija el siguiente.
+  Se elige al montar la biblioteca (sencilla o completa) y se cambia cuando quieras desde el menú ⋯.
+  Quita el progreso, el cronómetro, la racha, las estadísticas, los logros, los deseos, las citas,
+  las curiosidades, los préstamos, el género y las etiquetas; quedan la estantería, el sorteo y la
+  saga y las páginas, que cuentan para él. No borra nada: al volver a la completa está todo. Quien ya
+  tenía biblioteca ve una vez un aviso para activarlo («Ahora no» deja la completa). Es de cada
+  dispositivo, como el tema, y al activarlo se para y se apunta el cronómetro si iba en marcha.
 - **Escanear el código de barras.** Con la cámara del móvil lees el ISBN de la contraportada y
   se rellenan el título, el autor, las páginas y la portada de *tu* edición. «Añadir y escanear
   otro» encadena libros para meter la estantería entera de una sentada. Si el código no se lee,

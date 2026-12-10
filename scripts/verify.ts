@@ -558,6 +558,9 @@ ok(wishIds.wishes.length === 1 && wishIds.wishes[0].id !== 'x', 'los deseos no c
   ok(parseLook({ theme: 'menta' }).group === 'ninguno', 'las preferencias de antes, sin agrupar, siguen igual');
   const weird = parseLook({ theme: 'negro', mode: 1, shelf: 'pila', group: 'editoriales' });
   ok(weird.theme === 'rosa' && weird.mode === 'auto' && weird.shelf === 'portadas' && weird.group === 'ninguno', 'valores raros vuelven a los de siempre');
+  ok(read.simple === null, 'quien no ha elegido modo, aún no lo tiene (se le pregunta)');
+  ok(parseLook({ simple: true }).simple === true && parseLook({ simple: false }).simple === false, 'se lee el modo sencillo o completo');
+  ok(parseLook({ simple: 'si' }).simple === null, 'un modo raro cuenta como sin elegir');
   ok(isDark('oscuro', false) && !isDark('claro', true) && isDark('auto', true) && !isDark('auto', false), 'el modo automático sigue al sistema');
 }
 

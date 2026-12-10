@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_NAME, segun, TRATOS } from '../engine/library';
 import type { Trato } from '../types';
+import { ModeChoice } from './SimpleMode';
 
 interface Props {
   initial?: string;
@@ -11,7 +12,8 @@ interface Props {
    * `preguntar`: biblioteca de antes de que existiera el trato; se pregunta una vez.
    */
   mode?: 'nuevo' | 'editar' | 'preguntar';
-  onDone: (name: string, trato: Trato) => void;
+  /** `simple` solo llega en el alta (`nuevo`), que es donde se elige el modo. */
+  onDone: (name: string, trato: Trato, simple?: boolean) => void;
   onCancel?: () => void;
 }
 
@@ -27,11 +29,15 @@ const HELLO: Record<Trato, string> = {
 export function Welcome({ initial = '', initialTrato = null, mode = 'nuevo', onDone, onCancel }: Props) {
   const [name, setName] = useState(initial);
   const [trato, setTrato] = useState<Trato | null>(initialTrato);
+  const [simple, setSimple] = useState<boolean | null>(null);
   const clean = name.trim();
-  const ready = Boolean(clean && trato);
+  const isNew = mode === 'nuevo';
+  const ready = Boolean(clean && trato && (!isNew || simple !== null));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (clean && trato) onDone(clean, trato);
+    if (!clean || !trato) return;
+    if (!isNew) onDone(clean, trato);
+    else if (simple !== null) onDone(clean, trato, simple);
   };
 
   const title = mode === 'editar' ? 'Tu nombre y trato' : trato ? segun(trato, HELLO) : '¡Hola!';
@@ -81,6 +87,7 @@ export function Welcome({ initial = '', initialTrato = null, mode = 'nuevo', onD
             </label>
           ))}
         </fieldset>
+        {isNew && <ModeChoice value={simple} onChange={setSimple} />}
         <p className="muted small">Puedes cambiarlo cuando quieras desde el menú ⋯</p>
         <button type="submit" className="btn btn--primary btn--big" disabled={!ready}>
           {mode === 'nuevo' ? 'Abrir mi biblioteca' : mode === 'preguntar' ? 'Seguir' : 'Guardar'}

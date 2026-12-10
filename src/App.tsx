@@ -19,6 +19,7 @@ import { ReviewModal } from './components/ReviewModal';
 import { ShareImageModal } from './components/ShareImageModal';
 import { BookShelf, Shelf } from './components/Shelf';
 import { ShelfGroups } from './components/ShelfGroups';
+import { SimpleModeModal } from './components/SimpleMode';
 import { StatsModal } from './components/StatsModal';
 import { SummaryModal } from './components/SummaryModal';
 import { Welcome } from './components/Welcome';
@@ -78,7 +79,7 @@ import {
 } from './engine/library';
 import { newUnlocks, type Unlock } from './engine/achievements';
 import { isMobile, persistStorage, useInstall } from './services/install';
-import { useLook } from './services/look';
+import { SIMPLE_SECTIONS, useLook } from './services/look';
 import { renderQuoteCard } from './services/quoteCard';
 import { exportLibrary, importLibrary, loadLibrary, saveLibrary } from './services/storage';
 import type { Book, Library, Outcome } from './types';
@@ -101,6 +102,8 @@ type Dialog =
   | { kind: 'achievements' }
   | { kind: 'quote'; id: string; index: number; fromDetail?: boolean }
   | { kind: 'importCsv' }
+  /** Cambiar entre el modo sencillo y el completo. */
+  | { kind: 'simple' }
   /** Al parar el cronómetro, se pregunta por qué página vas. */
   | { kind: 'page'; id: string; seconds: number; fromDetail?: boolean };
 
@@ -156,7 +159,8 @@ export function App() {
     seen.current = library;
     if (!before || !library || before === library) return;
     const fresh = newUnlocks(before, library);
-    if (fresh.length) setTrophy(fresh);
+    // En el modo sencillo no hay logros a la vista: tampoco se avisa de ellos.
+    if (fresh.length && !look.simple) setTrophy(fresh);
   }, [library]);
 
   // Si está la fiesta de terminar un libro, el aviso espera a que acabe.
@@ -236,7 +240,15 @@ export function App() {
     }
   };
 
-  if (!library) return <Welcome onDone={(name, trato) => setLibrary(emptyLibrary(name, trato))} />;
+  if (!library)
+    return (
+      <Welcome
+        onDone={(name, trato, simple) => {
+          setLibrary(emptyLibrary(name, trato));
+          updateLook({ simple: simple ?? false });
+        }}
+      />
+    );
   if (dialog?.kind === 'rename' || library.trato === null) {
     const asking = dialog?.kind !== 'rename';
     return (
@@ -250,24 +262,39 @@ export function App() {
     );
   }
 
+  const simple = look.simple === true;
+  /** Elige el modo. Al pasar al sencillo, el cronómetro (que deja de verse) se para y se apunta. */
+  const chooseMode = (next: boolean) => {
+    const was = look.simple;
+    updateLook({ simple: next });
+    setDialog(null);
+    if (next && library.timer) apply((l) => stopTimer(l));
+    // «Ahora no» en el aviso deja todo como estaba: no hace falta contarlo.
+    if (was === null ? !next : next === was) return;
+    notify(next ? 'Modo sencillo: tu estantería y la ruleta 🎲' : 'Modo completo: vuelve todo lo demás 📚');
+  };
+
   const reading = readingBooks(library);
   const drawn = drawnBook(library);
   const candidates = drawCandidates(library);
   const pickable = startable(library);
   const s = stats(library);
   const tags = allTags(library);
-  // Si la etiqueta elegida se queda sin libros, se deja de filtrar por ella.
-  const activeTag = tag && tags.some((t) => fold(t.tag) === fold(tag)) ? tag : null;
+  // Si la etiqueta elegida se queda sin libros, se deja de filtrar por ella. En el sencillo no hay etiquetas.
+  const activeTag = !simple && tag && tags.some((t) => fold(t.tag) === fold(tag)) ? tag : null;
   const books = visibleBooks(library, filter, query, sort, activeTag);
   // Por sagas solo tiene sentido si hay alguna; si no, la estantería va de corrido.
   const hasSeries = library.books.some((b) => b.series);
-  const grouping: Grouping = look.group === 'sagas' && !hasSeries ? 'ninguno' : look.group;
+  const grouping: Grouping = simple || (look.group === 'sagas' && !hasSeries) ? 'ninguno' : look.group;
   const groupings = GROUPINGS.filter((g) => g.id !== 'sagas' || hasSeries);
   const groups = grouping === 'ninguno' ? [] : groupBooks(library, books, grouping);
   const wishes = visibleWishes(library, query);
   const quotes = allQuotes(library);
   // Las secciones del inicio, en tu orden; la cita solo si hay alguna guardada.
-  const homeSections = look.sections.filter((id) => !look.hidden.includes(id) && (id !== 'cita' || quotes.length > 0));
+  // En el sencillo, solo lo que lees (con la ruleta) y la estantería.
+  const homeSections = look.sections.filter((id) =>
+    simple ? SIMPLE_SECTIONS.includes(id) : !look.hidden.includes(id) && (id !== 'cita' || quotes.length > 0),
+  );
   const find = (id: string) => library.books.find((b) => b.id === id);
   const thisYear = new Date().getFullYear();
   const goal = library.goals[thisYear];
@@ -327,7 +354,7 @@ export function App() {
   const borrowers = [...new Set(library.books.flatMap((b) => (b.loan ? [b.loan.to] : [])))].sort((a, b) => a.localeCompare(b, 'es'));
   const lentPending = library.books.filter((b) => b.status === 'pendiente' && b.loan).length;
   const filters = FILTERS.filter((f) => f.id !== 'prestados' || s.lent > 0 || filter === 'prestados');
-  const inWishes = view === 'deseos';
+  const inWishes = !simple && view === 'deseos';
   const openAdd = () => setDialog({ kind: 'add', wish: inWishes });
   const spines = look.shelf === 'lomos';
   const shelfToggle = (
@@ -393,14 +420,21 @@ export function App() {
                       📲 Instalar como app
                     </button>
                   )}
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'stats' }))}>
-                    📊 Estadísticas y reto
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'calendar' }))}>
-                    📅 Calendario de lecturas
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'achievements' }))}>
-                    🏆 Logros
+                  {!simple && (
+                    <>
+                      <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'stats' }))}>
+                        📊 Estadísticas y reto
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'calendar' }))}>
+                        📅 Calendario de lecturas
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'achievements' }))}>
+                        🏆 Logros
+                      </button>
+                    </>
+                  )}
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'simple' }))}>
+                    {simple ? '📚 Pasar al modo completo' : '🎲 Modo sencillo'}
                   </button>
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setDialog({ kind: 'look' }))}>
                     🎨 Colores y modo noche
@@ -441,14 +475,16 @@ export function App() {
         </div>
       )}
 
-      <nav className="views" role="tablist" aria-label="Qué ver">
-        <button type="button" role="tab" aria-selected={!inWishes} className={`view-tab${!inWishes ? ' is-on' : ''}`} onClick={() => setView('estanteria')}>
-          📚 Mi estantería <span className="view-count">{library.books.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={inWishes} className={`view-tab${inWishes ? ' is-on' : ''}`} onClick={() => setView('deseos')}>
-          💝 Mis deseos <span className="view-count">{library.wishes.length}</span>
-        </button>
-      </nav>
+      {!simple && (
+        <nav className="views" role="tablist" aria-label="Qué ver">
+          <button type="button" role="tab" aria-selected={!inWishes} className={`view-tab${!inWishes ? ' is-on' : ''}`} onClick={() => setView('estanteria')}>
+            📚 Mi estantería <span className="view-count">{library.books.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={inWishes} className={`view-tab${inWishes ? ' is-on' : ''}`} onClick={() => setView('deseos')}>
+            💝 Mis deseos <span className="view-count">{library.wishes.length}</span>
+          </button>
+        </nav>
+      )}
 
       {inWishes ? (
         <main className="content">
@@ -507,6 +543,7 @@ export function App() {
                   streak={readingStreak}
                   onStreak={() => setDialog({ kind: 'stats' })}
                   onCalendar={() => setDialog({ kind: 'calendar' })}
+                  simple={simple}
                 />
               ) : id === 'cita' ? (
                 <RandomQuote quotes={quotes} onOpen={(b) => setDialog({ kind: 'detail', id: b.id })} onShare={(q) => setDialog({ kind: 'quote', id: q.book.id, index: q.index })} />
@@ -561,7 +598,7 @@ export function App() {
                         ))}
                       </div>
                       <div className="toolbar-right">
-                        <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar título, autor o etiqueta…" aria-label="Buscar" />
+                        <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={simple ? 'Buscar título o autor…' : 'Buscar título, autor o etiqueta…'} aria-label="Buscar" />
                         <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
                           <option value="recientes">Recientes</option>
                           <option value="titulo">Título</option>
@@ -570,24 +607,26 @@ export function App() {
                         </select>
                         {shelfToggle}
                       </div>
-                      <div className="chips chips--tags" role="radiogroup" aria-label="Repartir en bibliotecas">
-                        <span className="chips-label" aria-hidden="true">
-                          🗂️
-                        </span>
-                        {groupings.map((g) => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={grouping === g.id}
-                            className={`chip chip--group${grouping === g.id ? ' is-on' : ''}`}
-                            onClick={() => updateLook({ group: g.id })}
-                          >
-                            {g.label}
-                          </button>
-                        ))}
-                      </div>
-                      {tags.length > 0 && (
+                      {!simple && (
+                        <div className="chips chips--tags" role="radiogroup" aria-label="Repartir en bibliotecas">
+                          <span className="chips-label" aria-hidden="true">
+                            🗂️
+                          </span>
+                          {groupings.map((g) => (
+                            <button
+                              key={g.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={grouping === g.id}
+                              className={`chip chip--group${grouping === g.id ? ' is-on' : ''}`}
+                              onClick={() => updateLook({ group: g.id })}
+                            >
+                              {g.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {!simple && tags.length > 0 && (
                         <div className="chips chips--tags" aria-label="Filtrar por etiqueta">
                           <span className="chips-label" aria-hidden="true">
                             🏷️
@@ -641,6 +680,7 @@ export function App() {
           library={library}
           autoScan={dialog.scan}
           wish={dialog.wish}
+          simple={simple}
           onClose={() => setDialog(null)}
           onAdd={(input, again) => {
             try {
@@ -725,6 +765,7 @@ export function App() {
           genreSuggestions={genreSuggestions(library, detail.id)}
           waitingFor={waitingFor(library, detail)}
           borrowers={borrowers}
+          simple={simple}
         />
       )}
 
@@ -775,7 +816,7 @@ export function App() {
               // Lo apuntado más lo que llevaba el cronómetro (que `finish` acaba de apuntar con las mismas reglas).
               const running = library.timer?.bookId === reviewing.id ? timerSeconds(library.timer) : 0;
               const time = timeOf(library, reviewing.id) + (running >= MIN_SESSION ? Math.min(running, MAX_SESSION) : 0);
-              setParty({ key: Date.now(), title, author, cover, rating: review.rating, next, time });
+              setParty({ key: Date.now(), title, author, cover, rating: review.rating, next, time: simple ? 0 : time });
             }
           }}
         />
@@ -853,6 +894,11 @@ export function App() {
         />
       )}
       {dialog?.kind === 'look' && <AppearanceModal look={look} onChange={updateLook} onClose={() => setDialog(null)} />}
+
+      {/* Quien ya tenía biblioteca antes del modo sencillo lo ve una vez; «Ahora no» deja la completa. */}
+      {(dialog?.kind === 'simple' || (look.simple === null && !dialog)) && (
+        <SimpleModeModal current={look.simple} onChoose={chooseMode} onClose={() => (look.simple === null ? chooseMode(false) : setDialog(null))} />
+      )}
 
       {party && (
         <Celebration key={party.key} title={party.title} author={party.author} cover={party.cover} rating={party.rating} trato={library.trato} next={party.next} time={party.time} onDone={() => setParty(null)} />

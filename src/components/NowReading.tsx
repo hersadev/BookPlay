@@ -35,12 +35,14 @@ interface Props {
   onStreak: () => void;
   /** Abre el calendario de portadas. */
   onCalendar: () => void;
+  /** Modo sencillo: sin progreso, cronómetro, racha ni curiosidades; solo terminarlo o dejarlo. */
+  simple?: boolean;
 }
 
 const isDrawn = (b: Book) => b.via !== 'elegido';
 
 export function NowReading(props: Props) {
-  const { reading, candidates, startable, onDraw, onPick, onAdd, streak, onStreak, onCalendar } = props;
+  const { reading, candidates, startable, onDraw, onPick, onAdd, streak, onStreak, onCalendar, simple = false } = props;
   const drawn = reading.find(isDrawn);
 
   if (reading.length === 0) {
@@ -83,7 +85,7 @@ export function NowReading(props: Props) {
               </div>
             </>
           )}
-          <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />
+          {!simple && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
         </div>
       </section>
     );
@@ -98,7 +100,7 @@ export function NowReading(props: Props) {
           {/* Varias a la vez: fichas pequeñas en fila, con scroll hacia el lado. */}
           <div className="reading-head">
             <p className="eyebrow">Estás leyendo {reading.length} libros</p>
-            <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />
+            {!simple && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
           </div>
           <div className="reading-track">
             {reading.map((book) => (
@@ -165,6 +167,7 @@ function ReadingCard({
   streak,
   onStreak,
   onCalendar,
+  simple = false,
   compact = false,
 }: Props & { book: Book; first: boolean; compact?: boolean }) {
   const drawn = isDrawn(book);
@@ -198,16 +201,20 @@ function ReadingCard({
       )}
       <div className="hero-text">
         {!compact && head}
-        <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} pace={paceOf(book)} />
-        <ReadingTimer
-          timer={timer?.bookId === book.id ? timer : null}
-          total={timeOf(book)}
-          otherRunning={other}
-          onStart={() => onTimerStart(book)}
-          onStop={onTimerStop}
-          compact={compact}
-        />
-        {first && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
+        {!simple && (
+          <>
+            <ReadingProgress key={book.id} book={book} today={readToday(book)} onSave={onProgress(book)} pace={paceOf(book)} />
+            <ReadingTimer
+              timer={timer?.bookId === book.id ? timer : null}
+              total={timeOf(book)}
+              otherRunning={other}
+              onStart={() => onTimerStart(book)}
+              onStop={onTimerStop}
+              compact={compact}
+            />
+            {first && <StreakRow streak={streak} onStreak={onStreak} onCalendar={onCalendar} />}
+          </>
+        )}
         <div className="hero-actions">
           <button type="button" className={`btn btn--primary${btn}`} onClick={() => onFinish(book)}>
             ¡Lo he terminado!
@@ -215,9 +222,11 @@ function ReadingCard({
           <button type="button" className={`btn btn--ghost${btn}`} onClick={() => onAbandon(book)}>
             Lo dejo
           </button>
-          <button type="button" className={`btn btn--soft${btn}`} onClick={() => onCuriosities(book)}>
-            ✨ Curiosidades
-          </button>
+          {!simple && (
+            <button type="button" className={`btn btn--soft${btn}`} onClick={() => onCuriosities(book)}>
+              ✨ Curiosidades
+            </button>
+          )}
         </div>
         {drawn && reading.length === 1 && <p className="muted small">Hasta que lo termines o lo dejes no se gira otra vez la ruleta, pero puedes empezar otro elegido por ti.</p>}
       </div>

@@ -56,6 +56,11 @@ interface Props {
   waitingFor?: Book;
   /** Gente a la que ya se le han prestado libros, para no escribir el nombre otra vez. */
   borrowers: string[];
+  /**
+   * Modo sencillo: la ficha se queda en los datos del libro (y la saga y las páginas, que cuentan
+   * para el sorteo); sin progreso, cronómetro, género, etiquetas, préstamos, citas ni curiosidades.
+   */
+  simple?: boolean;
   onClose: () => void;
 }
 
@@ -88,6 +93,7 @@ export function BookDetail({
   genreSuggestions,
   waitingFor,
   borrowers,
+  simple = false,
   onClose,
 }: Props) {
   const [title, setTitle] = useState(book.title);
@@ -127,7 +133,7 @@ export function BookDetail({
       <div className="detail">
         <div className="detail-cover">
           <Cover title={title || book.title} author={author} cover={cover} className="cover--lg" />
-          {book.status === 'leyendo' && <CoverPage book={book} />}
+          {book.status === 'leyendo' && !simple && <CoverPage book={book} />}
           <CoverButtons cover={cover} onSearch={() => setNonce((n) => n + 1)} onPhoto={() => picker.current?.takePhoto()} />
         </div>
 
@@ -154,11 +160,15 @@ export function BookDetail({
                 <span className={`via via--${book.via === 'elegido' ? 'elegido' : 'ruleta'}`}>{book.via === 'elegido' ? '✋ Elegido por ti' : '🎲 De la ruleta'}</span> ·{' '}
                 {readingFor(book.startedAt)}
               </p>
-              <ReadingProgress book={book} today={readToday} onSave={onProgress} pace={pace} />
-              <ReadingTimer timer={timer?.bookId === book.id ? timer : null} total={timeRead} otherRunning={timerOther} onStart={onTimerStart} onStop={onTimerStop} />
+              {!simple && (
+                <>
+                  <ReadingProgress book={book} today={readToday} onSave={onProgress} pace={pace} />
+                  <ReadingTimer timer={timer?.bookId === book.id ? timer : null} total={timeRead} otherRunning={timerOther} onStart={onTimerStart} onStop={onTimerStop} />
+                </>
+              )}
             </>
           )}
-          {book.status !== 'leyendo' && timeRead > 0 && (
+          {book.status !== 'leyendo' && timeRead > 0 && !simple && (
             <p className="muted">
               ⏱ Lo leíste durante {formatDuration(timeRead)}
               {pace?.own ? `, a unas ${pace.pagesPerHour.toLocaleString('es-ES')} páginas por hora` : ''}.
@@ -179,14 +189,19 @@ export function BookDetail({
             <span>Autor/a</span>
             <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={200} />
           </label>
-          <BookFacts value={facts} onChange={(field, v) => setFacts((f) => ({ ...f, [field]: v }))} pagesHint="para el progreso y las estadísticas" />
+          <BookFacts value={facts} onChange={(field, v) => setFacts((f) => ({ ...f, [field]: v }))} pagesHint={simple ? 'para elegir el largo en el sorteo' : 'para el progreso y las estadísticas'} />
           <FillButton query={{ title, author, isbn: book.isbn }} facts={facts} cover={cover} onFill={(f, c) => (setFacts(f), c !== undefined && setCover(c))} />
 
           <SeriesFields value={seriesDraft} onChange={setSeriesDraft} suggestions={seriesSuggestions} />
-          <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions} />
-          <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
+          {!simple && (
+            <>
+              <GenreField value={genre} onChange={setGenre} suggestions={genreSuggestions} />
+              <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
+            </>
+          )}
 
-          {book.status !== 'leyendo' && <LoanBox book={book} borrowers={borrowers} onLend={onLend} onReturn={onReturn} />}
+          {/* En el sencillo no se presta, pero si ya estaba prestado se ve (no entra en el sorteo) y se puede devolver. */}
+          {book.status !== 'leyendo' && (!simple || book.loan) && <LoanBox book={book} borrowers={borrowers} onLend={onLend} onReturn={onReturn} />}
 
           {closed && (
             <>
@@ -206,7 +221,7 @@ export function BookDetail({
       {/* Justo debajo de la ficha, antes de las citas: así queda cerca de los botones de la portada. */}
       <CoverPicker ref={picker} title={title} author={author} value={cover} searchNonce={nonce} reveal onPick={(c) => setCover(c)} />
 
-      <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} onShare={onShareQuote} />
+      {!simple && <Quotes quotes={book.quotes} onAdd={onAddQuote} onRemove={onRemoveQuote} onShare={onShareQuote} />}
 
       <div className="detail-status">
         {book.status === 'leyendo' && (
@@ -234,9 +249,11 @@ export function BookDetail({
             Volver a «por leer»
           </button>
         )}
-        <button type="button" className="btn btn--soft" onClick={onCuriosities}>
-          ✨ Curiosidades
-        </button>
+        {!simple && (
+          <button type="button" className="btn btn--soft" onClick={onCuriosities}>
+            ✨ Curiosidades
+          </button>
+        )}
       </div>
 
       <div className="actions actions--split">

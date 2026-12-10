@@ -63,48 +63,50 @@ export function AppearanceModal({ look, onChange, onClose }: Props) {
           </label>
         </fieldset>
 
-        <fieldset className="look-group">
-          <legend>Inicio</legend>
-          <p className="muted small">Lo que ves al abrir la app, de arriba abajo.</p>
-          <ol className="home-order">
-            {look.sections.map((id, i) => {
-              const s = label(id);
-              const shown = !look.hidden.includes(id);
-              return (
-                <li key={id} className={shown ? '' : 'is-hidden'}>
-                  <span className="home-order-text">
-                    <strong>{s.label}</strong>
-                    <span className="muted small">{s.hint}</span>
-                  </span>
-                  {id !== 'estanteria' && (
-                    <label className="home-order-show">
-                      <input
-                        type="checkbox"
-                        checked={shown}
-                        onChange={() => onChange({ hidden: shown ? [...look.hidden, id] : look.hidden.filter((h) => h !== id) })}
-                      />
-                      Ver
-                    </label>
-                  )}
-                  <span className="home-order-move">
-                    <button type="button" className="btn btn--icon btn--sm" disabled={i === 0} onClick={() => onChange({ sections: moveSection(look.sections, id, -1) })} aria-label={`Subir «${s.label}»`}>
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--icon btn--sm"
-                      disabled={i === look.sections.length - 1}
-                      onClick={() => onChange({ sections: moveSection(look.sections, id, 1) })}
-                      aria-label={`Bajar «${s.label}»`}
-                    >
-                      ↓
-                    </button>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </fieldset>
+        {!look.simple && (
+          <fieldset className="look-group">
+            <legend>Inicio</legend>
+            <p className="muted small">Lo que ves al abrir la app, de arriba abajo.</p>
+            <ol className="home-order">
+              {look.sections.map((id, i) => {
+                const s = label(id);
+                const shown = !look.hidden.includes(id);
+                return (
+                  <li key={id} className={shown ? '' : 'is-hidden'}>
+                    <span className="home-order-text">
+                      <strong>{s.label}</strong>
+                      <span className="muted small">{s.hint}</span>
+                    </span>
+                    {id !== 'estanteria' && (
+                      <label className="home-order-show">
+                        <input
+                          type="checkbox"
+                          checked={shown}
+                          onChange={() => onChange({ hidden: shown ? [...look.hidden, id] : look.hidden.filter((h) => h !== id) })}
+                        />
+                        Ver
+                      </label>
+                    )}
+                    <span className="home-order-move">
+                      <button type="button" className="btn btn--icon btn--sm" disabled={i === 0} onClick={() => onChange({ sections: moveSection(look.sections, id, -1) })} aria-label={`Subir «${s.label}»`}>
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--icon btn--sm"
+                        disabled={i === look.sections.length - 1}
+                        onClick={() => onChange({ sections: moveSection(look.sections, id, 1) })}
+                        aria-label={`Bajar «${s.label}»`}
+                      >
+                        ↓
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </fieldset>
+        )}
         <p className="muted small">Se guarda en este dispositivo; no va en las copias que exportas.</p>
 
         <div className="actions">

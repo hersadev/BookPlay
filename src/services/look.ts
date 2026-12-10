@@ -29,6 +29,12 @@ export interface Look {
   sections: HomeSection[];
   /** Las que no se enseñan. */
   hidden: HomeSection[];
+  /**
+   * Modo sencillo: solo apuntar libros y sortear el siguiente, sin progreso, cronómetro,
+   * estadísticas, logros, deseos ni citas. `null` mientras no se haya elegido (quien ya tenía
+   * biblioteca antes de existir la opción ve un aviso para decidirlo una vez).
+   */
+  simple: boolean | null;
 }
 
 export const THEMES: { id: Exclude<Theme, 'propio'>; label: string; swatch: [string, string] }[] = [
@@ -53,6 +59,9 @@ export const SECTIONS: { id: HomeSection; label: string; hint: string }[] = [
 
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
+/** Las secciones del inicio que quedan en el modo sencillo. */
+export const SIMPLE_SECTIONS: HomeSection[] = ['lectura', 'estanteria'];
+
 const KEY = 'bookplay:look';
 /** El CSS del tema propio ya generado, para que `index.html` lo ponga antes de pintar. */
 export const THEME_CSS_KEY = 'bookplay:theme-css';
@@ -65,6 +74,7 @@ export const DEFAULT_LOOK: Look = {
   group: 'ninguno',
   sections: SECTION_IDS,
   hidden: [],
+  simple: null,
 };
 
 /** Las secciones en el orden guardado; las que falten (de versiones nuevas) van en su sitio de siempre. */
@@ -92,6 +102,7 @@ export function parseLook(raw: unknown): Look {
     group: r.group === 'sagas' || r.group === 'autores' || r.group === 'ninguno' ? r.group : DEFAULT_LOOK.group,
     sections: cleanSections(r.sections),
     hidden: Array.isArray(r.hidden) ? SECTION_IDS.filter((id) => id !== 'estanteria' && (r.hidden as unknown[]).includes(id)) : [],
+    simple: typeof r.simple === 'boolean' ? r.simple : null,
   };
 }
 
